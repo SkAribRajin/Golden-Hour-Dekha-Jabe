@@ -3,6 +3,7 @@ import { cityEventSchema, type CityEvent, type CustomerMessage } from '../city/t
 import type { EventStore, Run } from '../store/event-store.ts';
 
 const RETRY_DELAY_MS = 3_000;
+const CHECK_FOR_MISSED_MS = 15_000;
 
 /** The part that answers customers. It works on its own, so a slow case never holds up later events. */
 export interface MessageDesk {
@@ -51,16 +52,37 @@ export class EventProcessor {
     }
   }
 
-  private async fetchMissedEvents(run: Run): Promise<void> {
+  /** An event can also get lost without a restart, or the city can be out of reach during one. So we keep comparing with its list. Returns a way to stop. */
+  keepCatchingUp(everyMs = CHECK_FOR_MISSED_MS): () => void {
+    let isStopped = false;
+    const check = async () => {
+      try {
+        const active = (await this.store.unfinishedRuns()).filter((run) => run.status !== 'ENDED');
+        await Promise.all(active.map(async (run) => {
+          if ((await this.fetchMissedEvents(run)) > 0) this.wake(run);
+        }));
+      } catch (error) {
+        console.error(`Could not check for missed events: ${describe(error)}`);
+      }
+      if (!isStopped) setTimeout(check, everyMs).unref();
+    };
+    setTimeout(check, everyMs).unref();
+    return () => { isStopped = true; };
+  }
+
+  /** Returns how many events we did not have yet. */
+  private async fetchMissedEvents(run: Run): Promise<number> {
     try {
       const after = await this.store.lastUnbrokenNumber(run.id);
       const missed = await this.city.readInbox(run.cityRunId, after);
       for (const event of missed) await this.store.save(cityEventSchema.parse(event));
-      console.log(`Run ${run.cityRunId}: read ${missed.length} events again after restart`);
+      if (missed.length > 0) console.log(`Run ${run.cityRunId}: fetched ${missed.length} events from the city's list`);
+      return missed.length;
     } catch (error) {
       // A new Test Runner container no longer knows old runs, so they can never continue.
       if (error instanceof CityError && error.status === 404) await this.store.markEnded(run.id);
       console.error(`Run ${run.cityRunId}: could not catch up: ${describe(error)}`);
+      return 0;
     }
   }
 

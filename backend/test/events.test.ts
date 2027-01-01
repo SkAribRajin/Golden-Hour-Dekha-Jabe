@@ -68,3 +68,24 @@ test('a restart fetches missed events and connects the banks', async () => {
   assert.deepEqual(asked, [1], 'reads from the first gap');
   assert.deepEqual(connected, ['BCB', 'NEON']);
 });
+
+test('a missed event is fetched without a restart, even when the city could not be reached at first', async () => {
+  let asked = 0;
+  const { db, store, processor } = await setUp({
+    connectBank: async () => undefined,
+    readInbox: async () => {
+      if (++asked <= 2) throw new Error('no answer');
+      return [message(2), message(3)];
+    },
+  });
+  await store.save(joined(1, 'BCB', 't1'));
+  await store.save(message(3));
+  await processor.recover();
+  const stop = processor.keepCatchingUp(20);
+  // The timer alone does not keep a program running.
+  const running = setInterval(() => {}, 1_000);
+  await until(async () => (await db.query('SELECT 1 FROM events WHERE processed_at IS NOT NULL')).length === 3);
+  clearInterval(running);
+  stop();
+  assert.equal((await db.query('SELECT 1 FROM events')).length, 3, 'nothing is saved twice');
+});

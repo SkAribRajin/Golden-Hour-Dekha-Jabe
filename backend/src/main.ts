@@ -52,6 +52,7 @@ library.prepare()
   .then(() => console.log('Bank documents and rule cards are ready'))
   .catch((error) => console.error('Could not prepare the bank documents:', error.message));
 await processor.recover();
+processor.keepCatchingUp();
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.once(signal, async () => {

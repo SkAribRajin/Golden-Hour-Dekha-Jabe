@@ -93,7 +93,7 @@ export class RuleCards {
     const answer = await this.ai.ask({
       task: 'read bank rules', care: 'careful', system: INSTRUCTIONS,
       input: { bank: bankName(bank), documents: documents.map((d) => ({ ...d, body: relevantText(d.body) })) },
-      answer: ruleCardSchema, findProblems: (card) => findProblems(card, documents), runId: null, messageId: null,
+      answer: ruleCardSchema, findProblems: (card) => problemsWithCard(card, documents), runId: null, messageId: null,
     });
     const card = { ...answer, freezeRules: answer.freezeRules.map(withNightHours) };
     await this.db.query('INSERT INTO rule_cards (bank, fingerprint, card) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING',
@@ -110,7 +110,7 @@ function relevantText(body: string): string {
   return lines.filter((_, index) => lines.slice(Math.max(0, index - 1), index + 2).some((line) => MENTIONS_FREEZING.test(line))).join('\n');
 }
 
-function findProblems(card: RuleCard, documents: BankDocument[]): string[] {
+export function problemsWithCard(card: RuleCard, documents: BankDocument[]): string[] {
   const ids = new Set(documents.map((document) => document.id));
   const library = plain(documents.map((document) => document.body).join(' '));
   const cited = [card.releaseBasis, ...card.freezeRules.map((rule) => rule.basis), ...(card.usualActivityBasis ? [card.usualActivityBasis] : [])];
@@ -118,6 +118,8 @@ function findProblems(card: RuleCard, documents: BankDocument[]): string[] {
     ...cited.filter((id) => !ids.has(id)).map((id) => `${id} is not one of the documents`),
     ...card.freezeRules.flatMap((rule) => rule.quotes).filter((quote) => !library.includes(plain(quote)))
       .map((quote) => `This quote is not in the documents word for word: "${quote}"`),
+    ...card.freezeRules.filter((rule) => rule.approvalAbove !== null && rule.maxPerRequest !== null && rule.maxPerRequest <= rule.approvalAbove)
+      .map((rule) => `${rule.basis}: an approval allows more than ${rule.approvalAbove}, so that amount is not the most one request may freeze. Use null for maxPerRequest, unless the document states a separate, higher limit`),
     ...card.freezeRules.filter((rule) => rule.kind === 'TEMPORARY' && !rule.lastsMinutes)
       .map((rule) => `${rule.basis}: a temporary freeze needs lastsMinutes`),
     ...card.freezeRules.filter((rule, index) => card.freezeRules.findIndex((r) => r.kind === rule.kind) !== index)

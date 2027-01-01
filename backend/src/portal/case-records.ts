@@ -53,7 +53,7 @@ export class CaseRecords {
   async find(filter: { bank: string | null; runId?: number; caseId?: number }): Promise<CaseRecord[]> {
     const rows = await this.db.query(
       `SELECT * FROM (
-         SELECT c.*, r.city_run_id, ${INVOLVED_BANKS} AS banks,
+         SELECT c.*, r.city_run_id, r.status AS run_status, ${INVOLVED_BANKS} AS banks,
            (SELECT coalesce(jsonb_agg(to_jsonb(f) ORDER BY f.created_at), '[]') FROM freezes f WHERE f.case_id = c.id) AS freezes,
            (SELECT coalesce(jsonb_agg(jsonb_build_object('id', m.message_id, 'bank', m.bank, 'status', m.status, 'reply', m.reply, 'payload', m.payload)
               ORDER BY (m.payload->>'n')::int), '[]') FROM messages m WHERE m.case_id = c.id) AS messages,
@@ -96,8 +96,14 @@ function toRecord(row: Row): CaseRecord {
     id: Number(row.id), runId: Number(row.run_id), run: row.city_run_id, kind: row.kind, summary: row.summary, status: row.status, outcome: row.outcome,
     cityCaseId: row.city_case_id, payments: row.payments, trail: row.trail, facts: row.facts ?? [], judgement: row.judgement, unsure: row.unsure,
     messageToCaller: row.message_to_caller, reportToBank: row.report_to_bank, linkedCases: row.linked_cases, banks: row.banks,
-    freezes: row.freezes, messages: row.messages, costUsd: Number(row.cost), lastChange: iso(row.last_change),
+    freezes: row.run_status === 'ENDED' ? row.freezes.map(afterTheRun) : row.freezes, messages: row.messages, costUsd: Number(row.cost), lastChange: iso(row.last_change),
   };
+}
+
+/** The city's rule: a freeze that is still temporary or under review when the run ends doesn't count. */
+function afterTheRun(freeze: CaseRecord['freezes'][number]): CaseRecord['freezes'][number] {
+  const counts = freeze.status === 'RELEASED' || (freeze.kind === 'PERMANENT' && freeze.status === 'ACTIVE');
+  return counts ? freeze : { ...freeze, status: 'LAPSED' };
 }
 
 export function toStep(row: Row): StepRecord {

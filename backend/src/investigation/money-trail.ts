@@ -80,18 +80,20 @@ async function departuresAfter(
   const stays = Math.min(held.get(holder.accountId) ?? 0, arrival.amount);
   held.set(holder.accountId, (held.get(holder.accountId) ?? 0) - stays);
   let remaining = arrival.amount - stays;
-  const later = holder.record.transfers
-    .filter((transfer) => transfer.dir === 'OUT' && Date.parse(transfer.at) >= Date.parse(arrival.at))
-    .filter((transfer) => transfer.amount >= arrival.amount * SMALL_SHARE)
-    .reverse();
-  for (const transfer of later) {
-    const free = transfer.amount - (counted.get(transfer.ref) ?? 0);
-    const amount = Math.min(free, remaining);
-    if (amount <= 0) continue;
+  const { account } = holder.record;
+  const later = holder.record.transfers.filter((transfer) => transfer.dir === 'OUT' && Date.parse(transfer.at) >= Date.parse(arrival.at)).reverse();
+  const small = arrival.amount * SMALL_SHARE;
+  const follow = async (transfer: AccountTransfer, most: number) => {
+    const amount = Math.min(transfer.amount - (counted.get(transfer.ref) ?? 0), most);
+    if (amount <= 0) return;
     counted.set(transfer.ref, (counted.get(transfer.ref) ?? 0) + amount);
     remaining -= amount;
     departures.push({ ref: transfer.ref, from: holder.accountId, to: await otherSide(transfer, records), at: transfer.at, amount });
-  }
+  };
+  for (const transfer of later.filter(({ amount }) => amount >= small)) await follow(transfer, remaining);
+  // Small payments count only when the balance proves that a real part of the money left that way.
+  const missing = () => (account.view === 'FULL' ? remaining - account.balance : 0);
+  if (missing() >= small) for (const transfer of later.filter(({ amount }) => amount < small)) await follow(transfer, missing());
   holder.stillThere += stays + remaining;
   holder.departures.push(...departures);
   return departures;

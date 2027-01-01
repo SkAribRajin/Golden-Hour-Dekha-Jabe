@@ -20,6 +20,8 @@ import { openDatabase } from './store/database.ts';
 import { EventStore } from './store/event-store.ts';
 import { FreezeStore } from './store/freeze-store.ts';
 
+const PREPARE_AGAIN_MS = 30_000;
+
 const config = loadConfig();
 const db = await openDatabase(config.databaseUrl, fileURLToPath(new URL('../../.data/postgres', import.meta.url)));
 const city = new CityClient(config.cityUrl, config.cityKey);
@@ -47,12 +49,26 @@ await site(server);
 await server.listen({ port: config.port, host: '0.0.0.0' });
 console.log(`Listening on port ${config.port}, database: ${config.databaseUrl ? 'Postgres' : 'local folder'}`);
 
-library.prepare()
-  .then(() => rules.prepareAll())
-  .then(() => console.log('Bank documents and rule cards are ready'))
-  .catch((error) => console.error('Could not prepare the bank documents:', error.message));
+void prepareDocuments();
 await processor.recover();
 processor.keepCatchingUp();
+
+/** Without the bank documents no freeze is possible, so we try until the city and the AI answer. */
+async function prepareDocuments(): Promise<void> {
+  for (;;) {
+    try {
+      await library.prepare();
+      await rules.prepareAll();
+      return console.log('Bank documents and rule cards are ready');
+    } catch (error) {
+      console.error('Could not prepare the bank documents, trying again:', (error as Error).message);
+      await new Promise((resolve) => setTimeout(resolve, PREPARE_AGAIN_MS));
+    }
+  }
+}
+
+// One forgotten error must not stop every case that is being worked on.
+process.on('unhandledRejection', (error) => console.error('Unexpected error:', error instanceof Error ? error.message : error));
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.once(signal, async () => {

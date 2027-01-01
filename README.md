@@ -69,7 +69,7 @@ cd frontend && npm run check
 
 | Task | How to see it |
 | --- | --- |
-| Linked cases | Open a case whose money reached the same account as another victim's. "Linked cases" is on the right |
+| Linked cases | When two victims' money reaches the same account in one run, both cases show "Linked cases" on the right. No practice scenario has this, so an automatic test covers it: in `backend/`, run `node --test test/two-victims.test.ts` |
 | Money map | Open any theft case. "Where the money went" shows each bank and what was frozen. Press Replay to watch it happen |
 | Officer corrections | As a bank officer, open a case and choose "This decision is wrong". A later, similar case shows the step "Used officer correction" or "Weighed officer correction" |
 | Private logs | Search the server's log for a phone number. [`redact.ts`](backend/src/privacy/redact.ts) hides them before anything is logged |

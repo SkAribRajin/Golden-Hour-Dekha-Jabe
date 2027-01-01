@@ -25,6 +25,8 @@
   body { font-family: var(--font-sans); font-size: 15px; line-height: 1.5; }
   h1, h2, h3 { font-family: var(--font-display); font-weight: 600; text-wrap: balance; }
   button, a, select, summary { cursor: pointer; }
+  /* A very long name or word breaks instead of pushing the page off a phone. Tables keep their own widths. */
+  :where(h1, p, li, dd):not(td *) { overflow-wrap: anywhere; }
   :focus-visible { outline: 2px solid var(--color-clio); outline-offset: 2px; }
 }
 

@@ -26,6 +26,8 @@ export type Judgement = z.infer<typeof judgementSchema>;
 const SURE_ENOUGH = 70;
 /** One sign proves nothing: honest people also get money from strangers. */
 const FACTS_NEEDED = 2;
+/** A release can't be taken back: the thief has the money a minute later. So it needs more than a freeze does. */
+const SURE_ENOUGH_TO_RELEASE = 85;
 
 const INSTRUCTIONS = `You are a careful fraud investigator for the banks of Byte City. A customer reports stolen money.
 Decide whether it was theft, and whether each account the money reached holds stolen money or belongs to an honest person.
@@ -41,6 +43,8 @@ moves on. A quarrel over goods, a late delivery or a payment the customer now re
 - One sign proves nothing. Honest accounts also get money from strangers, change a SIM or spend quickly. Look for several
   signs together: a first-time receiver, money leaving at once, a month far above the account's own past, many first-time payers.
 - An old account with a clean history can still have been sold to criminals.
+- A role is about the money, not about the owner's guilt. An owner who may know nothing, such as one whose account was borrowed or
+  taken over, still HOLDS_STOLEN_MONEY. HONEST means that the owner earned this payment, for example by selling goods.
 - An honest shop that sold goods keeps its money, even if the buyer paid with stolen money. Agents handle many strangers' money
   in both directions. A business is compared with its own past months.
 - A wrong freeze hurts an innocent person, and waiting lets a thief escape. When the facts point both ways, answer UNSURE and
@@ -49,7 +53,7 @@ moves on. A quarrel over goods, a late delivery or a payment the customer now re
 /** AI job 2: weigh the facts. This decides who gets frozen, so code checks every fact it cites. */
 export async function judgeTheft(
   ai: AiClient, runId: number, message: CustomerMessage, reading: Reading, trail: MoneyTrail, facts: Fact[],
-  statement: string | null, advice: Advice[] = [],
+  statement: string | null, advice: Advice[] = [], earlierViews: Judgement[] = [],
 ): Promise<Judgement & { usedAdvice?: UsedAdvice }> {
   const factIds = new Set(facts.map((fact) => fact.id));
   const accountIds = trail.holders.map((holder) => holder.accountId);
@@ -62,6 +66,10 @@ export async function judgeTheft(
       customerWrote: message.text, sentAt: message.at, writer: message.customer.name, writerOwns: message.customer.accounts,
       claim: { summary: reading.summary, method: reading.method, amount: reading.claimedAmount, files: reading.fromFiles },
       moneyTrail: trail.movements, customerAnsweredLater: statement ?? 'not answered yet', accountsToJudge: accountIds, facts, ...question.input,
+      ...(earlierViews.length > 0 ? {
+        earlierViews: earlierViews.map(({ verdict, reason, accounts }) => ({ verdict, reason, accounts })),
+        whyAskedAgain: 'Money is already frozen, and these two views disagree. Weigh both against the facts. A release can not be taken back',
+      } : {}),
     },
     answer: question.answer,
     findProblems: (judgement) => [...findProblems(judgement, factIds, accountIds), ...adviceProblems(judgement.usedAdvice, advice)],
@@ -76,6 +84,16 @@ export function maySeize({ verdict, accounts }: Pick<Judgement, 'verdict' | 'acc
   const account = accounts.find((one) => one.accountId === accountId);
   return verdict === 'THEFT' && account?.role === 'HOLDS_STOLEN_MONEY' && account.confidence >= SURE_ENOUGH
     && new Set(account.facts).size >= FACTS_NEEDED;
+}
+
+export function mayRelease({ accounts }: Pick<Judgement, 'accounts'>, accountId: string): boolean {
+  const account = accounts.find((one) => one.accountId === accountId);
+  return account?.role === 'HONEST' && account.confidence >= SURE_ENOUGH_TO_RELEASE;
+}
+
+/** True when the new view would give back money that the earlier view had frozen. */
+export function isChangeOfMind(before: Pick<Judgement, 'verdict' | 'accounts'>, now: Pick<Judgement, 'verdict' | 'accounts'>): boolean {
+  return before.accounts.some(({ accountId }) => maySeize(before, accountId) && (now.verdict === 'NOT_THEFT' || mayRelease(now, accountId)));
 }
 
 function findProblems(judgement: Judgement, factIds: Set<string>, accountIds: string[]): string[] {

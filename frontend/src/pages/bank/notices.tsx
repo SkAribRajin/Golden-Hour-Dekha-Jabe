@@ -78,7 +78,7 @@ function Notice({ notice }: { notice: NoticeView }) {
   const close = () => setOpen(null);
   return (
     <li className="flex flex-wrap items-start justify-between gap-4 py-4 first:pt-0">
-      <div className="min-w-0 flex-1 basis-72"><p className="break-words whitespace-pre-wrap">{notice.text}</p><p className="mt-1 text-sm text-muted">Notice {notice.id}, {notice.writtenBy ? `${notice.writtenBy}, ` : ''}{dateTime(notice.at)}</p></div>
+      <div className="min-w-0 flex-1 basis-72"><p className="whitespace-pre-wrap">{notice.text}</p><p className="mt-1 text-sm text-muted">Notice {notice.id}, {notice.writtenBy ? `${notice.writtenBy}, ` : ''}{dateTime(notice.at)}</p></div>
       <div className="flex gap-2"><Button look="quiet" onClick={() => setOpen('replace')}>Replace</Button><Button look="quiet" onClick={() => setOpen('remove')}>Remove</Button></div>
       {open === 'replace' && <Dialog title="Replace this notice" onClose={close}><NoticeForm replaces={notice} onDone={close} /></Dialog>}
       {open === 'remove' && (

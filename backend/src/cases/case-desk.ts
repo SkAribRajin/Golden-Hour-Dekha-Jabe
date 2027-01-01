@@ -1,6 +1,7 @@
 import { RunOverError } from '../actions/action-runner.ts';
 import { AiUnavailableError } from '../ai/ai-client.ts';
 import type { AiFile } from '../ai/providers.ts';
+import { CityError } from '../city/client.ts';
 import type { CustomerMessage } from '../city/types.ts';
 import { BankRecords } from '../investigation/bank-records.ts';
 import { readMessage, type Reading } from '../investigation/read-message.ts';
@@ -105,7 +106,7 @@ export class CaseDesk {
     if (!saved.reading) Object.assign(saved, await this.oneAtATime(context.run.id, () => this.read(context, message)));
     const reading = saved.reading!;
     if (saved.caseId === null) return answerQuestion(this.tools, context, message, reading);
-    if (reading.sameMatterAs !== null) return this.joinCase(context, message, reading, saved.caseId);
+    if (reading.sameMatterAs !== null) return this.joinCase(context, saved, reading, saved.caseId);
     if (reading.request === 'RELEASE_FREEZE') return this.release(context, message, reading, saved.caseId);
     return new TheftCase(await CaseWork.open(this.tools, context, saved.caseId, message, reading)).run();
   }
@@ -155,8 +156,9 @@ export class CaseDesk {
   }
 
   /** Another caller about a matter we already know. Their own case would only repeat the work. */
-  private async joinCase(context: RunContext, message: CustomerMessage, reading: Reading, caseId: number): Promise<void> {
+  private async joinCase(context: RunContext, saved: SavedMessage, reading: Reading, caseId: number): Promise<void> {
     const { cases, city } = this.tools;
+    const { message } = saved;
     const earlierCase = reading.sameMatterAs!;
     if (caseId !== earlierCase) {
       const work = await CaseWork.open(this.tools, context, caseId, message, reading);
@@ -171,7 +173,15 @@ export class CaseDesk {
       cityCaseId = await cases.cityCaseId(caseId);
     }
     if (!cityCaseId) throw new RunOverError('RUN_FINISHED');
-    await city.addMessage(context.run.cityRunId, cityCaseId, message.id);
+    try {
+      await city.addMessage(context.run.cityRunId, cityCaseId, message.id);
+    } catch (error) {
+      if (!(error instanceof CityError && error.code === 'CASE_CLOSED')) throw error;
+      // The case closed while this message was on its way. A case of its own still gives the caller an answer.
+      saved.caseId = await cases.openCase(context.run.id, 'REPORT_THEFT', `${message.customer.name}: ${reading.summary}`, []);
+      await cases.saveReading(context.run.id, message.id, reading, saved.caseId);
+      return this.joinCase(context, saved, reading, saved.caseId);
+    }
     const text = shortReply('linked', reading.language);
     if (!(await cases.hasReply(context.run.id, message.id))) {
       await city.reply(context.run.cityRunId, message.id, text);

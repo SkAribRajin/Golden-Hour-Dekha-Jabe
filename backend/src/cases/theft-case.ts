@@ -4,7 +4,7 @@ import { FreezeKeeper, type FreezeTarget } from '../freezing/freeze-keeper.ts';
 import { BankRecords, type AccountRecord } from '../investigation/bank-records.ts';
 import { findDoubts } from '../investigation/doubts.ts';
 import { collectFacts, type Fact } from '../investigation/facts.ts';
-import { judgeTheft, maySeize } from '../investigation/judge-theft.ts';
+import { isChangeOfMind, judgeTheft, mayRelease, maySeize, type Judgement } from '../investigation/judge-theft.ts';
 import { followMoney, type MoneyTrail } from '../investigation/money-trail.ts';
 import type { Advice } from '../investigation/officer-advice.ts';
 import { readMessage } from '../investigation/read-message.ts';
@@ -20,6 +20,10 @@ import { shortReply } from './short-replies.ts';
 const LOOK_AGAIN_MINUTES = 3;
 /** Frozen money is guarded until shortly before the end, because a bank can change its rule at any time. */
 const CLOSE_BEFORE_END_MINUTES = 5;
+/** The city watches an account for 5 to 30 minutes at a time, and refuses anything else. */
+const WATCH_MINUTES = { shortest: 5, longest: 30 };
+/** Confirming a freeze takes 3 minutes. With less time left, a bank's new rule can't be met any more. */
+const MINUTES_TO_CONFIRM = 3;
 
 /** Handles one reported theft, from the first look until the case is closed. */
 export class TheftCase {
@@ -31,7 +35,8 @@ export class TheftCase {
   private trail: MoneyTrail | null = null;
   private facts: Fact[] = [];
   private lastLook = { at: 0, transfersSeen: 0 };
-  private readonly watched = new Set<string>();
+  /** City time until which each account is watched. */
+  private readonly watchedUntil = new Map<string, number>();
   private payments: Transfer[] = [];
   private keeper: FreezeKeeper | null = null;
   private closing: Promise<void> | null = null;
@@ -78,11 +83,26 @@ export class TheftCase {
       if (verdict !== 'NOT_THEFT') await keeper.pursue(await this.targets());
       await this.releaseHonest(keeper);
       await this.tellCallersMoneyIsHeld();
-      if (await this.isFinished(keeper)) return this.close(payments, keeper);
+      if (await this.isFinished(keeper)) {
+        await this.close(payments, keeper);
+        return this.guardAfterClosing(keeper);
+      }
       const untilClosing = this.work.context.clock.minutesLeft() - CLOSE_BEFORE_END_MINUTES;
       const minutes = untilClosing > 0 ? Math.min(LOOK_AGAIN_MINUTES, untilClosing) : 1;
       await this.work.context.news.wait(this.work.context.clock.realMs(minutes));
       if (this.work.context.clock.minutesLeft() <= 0) throw new RunOverError('RUN_FINISHED');
+    }
+  }
+
+  /** A bank can still change its rule after we closed. The city then lets us confirm the freeze again, and without that it doesn't count. */
+  private async guardAfterClosing(keeper: FreezeKeeper): Promise<void> {
+    const { tools, context: { clock, news }, runId, message, target } = this.work;
+    await tools.cases.finishMessage(runId, message.id, 'DONE');
+    while (clock.minutesLeft() > MINUTES_TO_CONFIRM) {
+      const freezes = (await tools.freezes.ofCase(target.id)).filter(isHolding);
+      if (freezes.length === 0) return;
+      if (freezes.some((freeze) => freeze.status === 'UNDER_REVIEW')) await keeper.pursue([]);
+      await news.wait(clock.realMs(Math.min(1, clock.minutesLeft() - MINUTES_TO_CONFIRM)));
     }
   }
 
@@ -199,11 +219,14 @@ export class TheftCase {
   }
 
   private watch(accountId: string): void {
-    if (this.watched.has(accountId)) return;
-    this.watched.add(accountId);
-    const minutes = Math.max(1, Math.ceil(this.work.context.clock.minutesLeft()));
-    // A bank that isn't connected can't be watched. Looking again every few minutes covers that.
-    void this.work.act(`watch ${accountId}`, { type: 'WATCH_ACCOUNT', account_id: accountId, minutes }).catch(() => undefined);
+    const { clock } = this.work.context;
+    const now = clock.now().getTime();
+    const isWatchedUntilNextLook = (this.watchedUntil.get(accountId) ?? 0) - now > LOOK_AGAIN_MINUTES * 60_000;
+    if (isWatchedUntilNextLook || clock.minutesLeft() < WATCH_MINUTES.shortest) return;
+    const minutes = Math.min(WATCH_MINUTES.longest, Math.ceil(clock.minutesLeft()));
+    this.watchedUntil.set(accountId, now + minutes * 60_000);
+    // If a bank refuses, looking again every few minutes covers it.
+    void this.work.act(`watch ${accountId} from ${clock.timeOfDay()}`, { type: 'WATCH_ACCOUNT', account_id: accountId, minutes }).catch(() => undefined);
   }
 
   private async judge(): Promise<void> {
@@ -212,7 +235,16 @@ export class TheftCase {
     const statement = heardCustomer ? this.statementText ?? 'The customer gave no answer' : null;
     const before = this.judgement;
     const advice = await this.adviceFromOfficers();
-    const { usedAdvice, ...judgement } = await judgeTheft(tools.ai, runId, message, reading, this.trail!, this.facts, statement, advice);
+    const ask = (earlierViews: Judgement[] = []) => judgeTheft(tools.ai, runId, message, reading, this.trail!, this.facts, statement, advice, earlierViews);
+    let answer = await ask();
+    if (before && isChangeOfMind(before, answer)) {
+      await this.work.step({
+        actor: 'CODE', title: 'The AI changed its mind, so we asked again', reason: 'Money may already be frozen, and a release can not be taken back',
+        result: `Before: ${before.verdict}. Now: ${answer.verdict}. ${answer.reason}`,
+      });
+      answer = await ask([before, answer]);
+    }
+    const { usedAdvice, ...judgement } = answer;
     await this.work.recordAdvice(advice, usedAdvice);
     this.judgement = { ...judgement, heardCustomer };
     await tools.cases.saveJudgement(target.id, this.judgement);
@@ -249,7 +281,7 @@ export class TheftCase {
 
   /** If a later look shows that an account is honest, its money is freed at once. */
   private async releaseHonest(keeper: FreezeKeeper): Promise<void> {
-    const honest = this.judgement!.accounts.filter((account) => account.role === 'HONEST').map((account) => account.accountId);
+    const honest = this.judgement!.accounts.map((account) => account.accountId).filter((id) => mayRelease(this.judgement!, id));
     if (honest.length > 0) await keeper.releaseAll('A later check shows that this account belongs to an honest person', honest);
   }
 

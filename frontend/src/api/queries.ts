@@ -13,7 +13,9 @@ const QUIET_MS = 15_000;
 const RUNS_MS = 4_000;
 
 function useData<T>(path: string | null, every: number | false) {
-  return useQuery({ queryKey: ['data', path], queryFn: () => get<T>(path!), enabled: path !== null, refetchInterval: every });
+  return useQuery({ queryKey: ['data', path], queryFn: () => get<T>(path!), enabled: path !== null,
+    // After a lost connection we ask often, so the page recovers at once.
+    refetchInterval: (query) => (every !== false && query.state.fetchFailureCount > 0 ? LIVE_MS : every) });
 }
 
 function useLive<T>(path: string | null) {

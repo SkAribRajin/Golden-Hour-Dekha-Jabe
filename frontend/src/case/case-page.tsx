@@ -1,11 +1,12 @@
 import { Link, useParams } from 'react-router';
 import type { CaseView } from '../../../backend/src/portal/shapes.ts';
+import { NOT_FOUND } from '../api/client.ts';
 import { useCase, useIsRunOver } from '../api/queries.ts';
 import { AttentionList, AttentionTags } from '../components/attention.tsx';
 import { FreezeEnd } from '../components/freeze-end.tsx';
 import { FreezeTag } from '../components/freeze-tag.tsx';
 import { CaseLink, DocumentLink } from '../components/links.tsx';
-import { Loaded, PageHead, Section } from '../components/page.tsx';
+import { Empty, Loaded, PageHead, Section } from '../components/page.tsx';
 import { Tag } from '../components/tag.tsx';
 import { useArea } from '../lib/area.tsx';
 import { bankName } from '../lib/banks.ts';
@@ -17,15 +18,21 @@ import { MoneyBar } from './money-bar.tsx';
 import { MoneyStory } from './money-story.tsx';
 import { StepList } from './step-list.tsx';
 
+const CASE_NUMBER = /^[1-9]\d{0,14}$/;
+
 export function CasePage() {
   const { id = '' } = useParams();
   const { name } = useArea();
   return (
     <>
       <Link to={`/${name}/cases`} className="mb-4 inline-block text-muted hover:text-text">← All cases</Link>
-      <Loaded query={useCase(id)}>{(view) => <Case key={view.id} view={view} />}</Loaded>
+      {CASE_NUMBER.test(id) ? <OpenCase id={id} /> : <div role="alert"><Empty title="This could not be opened">{NOT_FOUND}</Empty></div>}
     </>
   );
+}
+
+function OpenCase({ id }: { id: string }) {
+  return <Loaded query={useCase(id)}>{(view) => <Case key={view.id} view={view} />}</Loaded>;
 }
 
 /** From top to bottom: what happened, where the money is, what was decided and why, then every step. */

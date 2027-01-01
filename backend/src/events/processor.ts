@@ -75,7 +75,12 @@ export class EventProcessor {
     try {
       const after = await this.store.lastUnbrokenNumber(run.id);
       const missed = await this.city.readInbox(run.cityRunId, after);
-      for (const event of missed) await this.store.save(cityEventSchema.parse(event));
+      for (const event of missed) {
+        const parsed = cityEventSchema.safeParse(event);
+        // One event we don't understand must not hide the ones after it.
+        if (parsed.success) await this.store.save(parsed.data);
+        else console.error(`Run ${run.cityRunId}: skipped an event we don't understand`);
+      }
       if (missed.length > 0) console.log(`Run ${run.cityRunId}: fetched ${missed.length} events from the city's list`);
       return missed.length;
     } catch (error) {

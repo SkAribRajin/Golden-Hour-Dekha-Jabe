@@ -33,8 +33,10 @@ export class DocumentLibrary {
   async prepare(): Promise<void> {
     const known = new Set((await this.db.query('SELECT doc_id FROM documents WHERE run_id IS NULL')).map((row) => row.doc_id));
     const missing = (await this.city.readDocuments()).filter((document) => !known.has(document.id));
-    for (const document of missing) await this.save(document, null);
-    if (missing.length) console.log(`Prepared ${missing.length} bank documents`);
+    const failed: string[] = [];
+    for (const document of missing) await this.save(document, null).catch(() => failed.push(document.id));
+    if (missing.length) console.log(`Prepared ${missing.length - failed.length} bank documents`);
+    if (failed.length) throw new Error(`Could not read ${failed.join(', ')}`);
   }
 
   async replaceDuringRun(runId: number, withdrawn: string, document: CityDocument): Promise<void> {

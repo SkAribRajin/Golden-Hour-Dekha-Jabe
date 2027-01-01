@@ -12,7 +12,7 @@ flowchart LR
     portal["Portal API<br/>sign-in and who may see what"]
   end
   db[("Postgres<br/>events, cases, steps, freezes, AI calls")]
-  ai["Gemini<br/>backup: gpt-oss on Groq"]
+  ai["Gemini<br/>backups: Claude Haiku, gpt-oss on Groq"]
   site["Website: React<br/>admin panel and bank portal"]
 
   city -- "events" --> events

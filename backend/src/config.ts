@@ -5,6 +5,8 @@ export interface Config {
   cityKey: string;
   databaseUrl: string | null;
   geminiKeys: string[];
+  /** Paid, so it is used only when Gemini is busy. Without a key it is skipped. */
+  claudeKeys: string[];
   groqKeys: string[];
   /** The portal's admin. Without both settings nobody can sign in as admin. */
   admin: { email: string; password: string } | null;
@@ -19,6 +21,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     cityKey: required(env, 'CITY_KEY'),
     databaseUrl: env.DATABASE_URL || null,
     geminiKeys: numbered(env, 'GEMINI_API_KEY_'),
+    claudeKeys: numbered(env, 'ANTHROPIC_API_KEY'),
     groqKeys: numbered(env, 'GROQ_API_KEY_'),
     admin: env.ADMIN_EMAIL && env.ADMIN_PASSWORD ? { email: env.ADMIN_EMAIL, password: env.ADMIN_PASSWORD } : null,
     isOnline: env.NODE_ENV === 'production',

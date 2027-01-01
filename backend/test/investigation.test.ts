@@ -52,7 +52,7 @@ test('frozen money has not left, so later payments were made with other money', 
 });
 
 test('a model that hits its limit rests, and the next key or model takes over', () => {
-  const pool = new ModelPool({ gemini: ['a', 'b'], groq: ['g'] });
+  const pool = new ModelPool({ gemini: ['a', 'b'], claude: [], groq: ['g'] });
   const first = pool.next('quick', false, 0)!;
   const second = pool.next('quick', false, 0)!;
   assert.deepEqual([first.keyNumber, second.keyNumber], [1, 2], 'keys take turns');

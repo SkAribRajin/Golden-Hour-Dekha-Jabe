@@ -30,8 +30,10 @@ export class ProviderError extends Error {
   }
 }
 
+const CALLS = { gemini: callGemini, claude: callClaude, groq: callGroq };
+
 export function callModel(model: Model, key: string, request: AiRequest, timeoutMs: number): Promise<AiReply> {
-  return model.provider === 'gemini' ? callGemini(model, key, request, timeoutMs) : callGroq(model, key, request, timeoutMs);
+  return CALLS[model.provider](model, key, request, timeoutMs);
 }
 
 async function callGemini(model: Model, key: string, request: AiRequest, timeoutMs: number): Promise<AiReply> {
@@ -62,15 +64,49 @@ async function callGemini(model: Model, key: string, request: AiRequest, timeout
   };
 }
 
+/** Claude's thinking counts as output, so this leaves room for both. */
+const CLAUDE_MAX_TOKENS = 6000;
+
+async function callClaude(model: Model, key: string, request: AiRequest, timeoutMs: number): Promise<AiReply> {
+  const files = request.files.flatMap((file) => [
+    { type: 'text', text: `File ${file.id}:` },
+    { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: file.pdfBase64 } },
+  ]);
+  const data = await post(
+    'https://api.anthropic.com/v1/messages',
+    { 'x-api-key': key, 'anthropic-version': '2023-06-01' },
+    {
+      model: model.name,
+      max_tokens: CLAUDE_MAX_TOKENS,
+      output_config: { effort: 'low' },
+      system: withSchema(request),
+      messages: [{ role: 'user', content: [...files, { type: 'text', text: request.input }] }],
+    },
+    timeoutMs,
+  );
+  if (data.stop_reason === 'refusal') throw new ProviderError(null, 'The model refused to answer');
+  const parts: { type: string; text?: string }[] = data.content ?? [];
+  const text = parts.filter((part) => part.type === 'text').map((part) => part.text ?? '').join('');
+  return {
+    // The JSON may come inside a code block.
+    text: text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1),
+    inputTokens: data.usage?.input_tokens ?? 0,
+    outputTokens: data.usage?.output_tokens ?? 0,
+  };
+}
+
+function withSchema(request: AiRequest): string {
+  return `${request.system}\n\nAnswer only with JSON that fits this schema:\n${JSON.stringify(request.jsonSchema)}`;
+}
+
 async function callGroq(model: Model, key: string, request: AiRequest, timeoutMs: number): Promise<AiReply> {
-  const schema = JSON.stringify(request.jsonSchema);
   const data = await post(
     'https://api.groq.com/openai/v1/chat/completions',
     { authorization: `Bearer ${key}` },
     {
       model: model.name,
       messages: [
-        { role: 'system', content: `${request.system}\n\nAnswer with JSON that fits this schema:\n${schema}` },
+        { role: 'system', content: withSchema(request) },
         { role: 'user', content: request.input },
       ],
       response_format: { type: 'json_object' },

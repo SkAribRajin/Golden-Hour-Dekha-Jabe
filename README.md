@@ -21,7 +21,7 @@ The AI can't freeze anything by itself. It must cite numbered facts from bank re
 
 ## Run it on your computer
 
-You need Node.js 24 or newer, Docker, and a free API key from Google AI Studio. A Groq key is the backup.
+You need Node.js 24 or newer, Docker, and a free API key from Google AI Studio. Claude and Groq keys are optional backups.
 
 1. Start the Test Runner. On Windows, write it on one line without the `\` signs.
    ```
@@ -76,7 +76,7 @@ cd frontend && npm run check
 
 ## Built with
 
-- **AI models in the service:** Google Gemini 3.5 Flash-Lite and 3.1 Flash-Lite, and OpenAI gpt-oss-120b on Groq as the backup.
+- **AI models in the service:** Google Gemini 3.5 Flash-Lite and 3.1 Flash-Lite, with Anthropic Claude Haiku 5.5 and OpenAI gpt-oss-120b on Groq as backups.
 - **Backend:** Node.js, TypeScript, Fastify, Postgres (`pg`), PGlite, zod, unpdf.
 - **Website:** React, Vite, Tailwind CSS, React Router, TanStack Query, Lucide icons.
 - **Fonts:** Oxanium, IBM Plex Sans, IBM Plex Mono, Noto Sans Bengali.

@@ -85,3 +85,93 @@ CREATE TABLE IF NOT EXISTS ai_calls (
   at            TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS ai_calls_by_message ON ai_calls (run_id, message_id);
+
+ALTER TABLE ai_calls ALTER COLUMN run_id DROP NOT NULL;
+ALTER TABLE ai_calls ALTER COLUMN message_id DROP NOT NULL;
+ALTER TABLE cases ADD COLUMN IF NOT EXISTS city_case_id TEXT;
+ALTER TABLE cases ADD COLUMN IF NOT EXISTS outcome TEXT;
+ALTER TABLE cases ADD COLUMN IF NOT EXISTS message_to_caller TEXT;
+ALTER TABLE cases ADD COLUMN IF NOT EXISTS report_to_bank TEXT;
+ALTER TABLE cases ADD COLUMN IF NOT EXISTS closed_at TIMESTAMPTZ;
+ALTER TABLE cases ADD COLUMN IF NOT EXISTS linked_cases JSONB NOT NULL DEFAULT '[]';
+ALTER TABLE messages ADD COLUMN IF NOT EXISTS reply TEXT;
+ALTER TABLE steps ADD COLUMN IF NOT EXISTS documents JSONB NOT NULL DEFAULT '[]';
+
+-- The bank documents. `run_id` is set only for a document that a bank issued during that run.
+CREATE TABLE IF NOT EXISTS documents (
+  id        BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  run_id    BIGINT REFERENCES runs(id),
+  doc_id    TEXT NOT NULL,
+  issuer    TEXT NOT NULL,
+  title     TEXT NOT NULL,
+  issued    DATE NOT NULL,
+  effective DATE NOT NULL,
+  replaces  TEXT,
+  body      TEXT NOT NULL,
+  UNIQUE NULLS NOT DISTINCT (run_id, doc_id)
+);
+
+-- Documents a bank withdrew during a run. They stay valid in every other run.
+CREATE TABLE IF NOT EXISTS withdrawn_documents (
+  run_id BIGINT NOT NULL REFERENCES runs(id),
+  doc_id TEXT NOT NULL,
+  PRIMARY KEY (run_id, doc_id)
+);
+
+-- What the AI understood from a bank's documents. The fingerprint changes when the documents do.
+CREATE TABLE IF NOT EXISTS rule_cards (
+  bank        TEXT NOT NULL,
+  fingerprint TEXT NOT NULL,
+  card        JSONB NOT NULL,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (bank, fingerprint)
+);
+
+-- Every action we ask of the city, saved before it is sent. After a crash, `name` finds it again.
+CREATE TABLE IF NOT EXISTS actions (
+  id             UUID PRIMARY KEY,
+  run_id         BIGINT NOT NULL REFERENCES runs(id),
+  case_id        BIGINT NOT NULL REFERENCES cases(id),
+  name           TEXT NOT NULL,
+  body           JSONB NOT NULL,
+  city_action_id TEXT,
+  ready_at       TIMESTAMPTZ,
+  result         JSONB,
+  created_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (case_id, name)
+);
+CREATE INDEX IF NOT EXISTS actions_by_city_id ON actions (run_id, city_action_id);
+
+CREATE TABLE IF NOT EXISTS freezes (
+  run_id     BIGINT NOT NULL REFERENCES runs(id),
+  case_id    BIGINT NOT NULL REFERENCES cases(id),
+  freeze_id  TEXT NOT NULL,
+  account_id TEXT NOT NULL,
+  bank       TEXT NOT NULL,
+  amount     INTEGER NOT NULL,
+  kind       TEXT NOT NULL CHECK (kind IN ('TEMPORARY', 'PERMANENT')),
+  status     TEXT NOT NULL CHECK (status IN ('ACTIVE', 'UNDER_REVIEW', 'LAPSED', 'RELEASED')),
+  basis      TEXT NOT NULL,
+  trace      JSONB NOT NULL DEFAULT '[]',
+  expires_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (run_id, freeze_id)
+);
+
+-- What callers told us or sent later. Only claims, but banks accept them as evidence.
+CREATE TABLE IF NOT EXISTS caller_updates (
+  run_id     BIGINT NOT NULL REFERENCES runs(id),
+  message_id TEXT NOT NULL,
+  info       TEXT NOT NULL,
+  answer     JSONB NOT NULL,
+  PRIMARY KEY (run_id, message_id, info)
+);
+
+-- Short messages a bank writes in its portal. They help to answer questions, and never allow a freeze.
+CREATE TABLE IF NOT EXISTS notices (
+  id         BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  bank       TEXT NOT NULL,
+  text       TEXT NOT NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  removed_at TIMESTAMPTZ
+);

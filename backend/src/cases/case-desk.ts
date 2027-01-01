@@ -1,42 +1,46 @@
-import { AiUnavailableError, type AiClient } from '../ai/ai-client.ts';
+import { RunOverError } from '../actions/action-runner.ts';
+import { AiUnavailableError } from '../ai/ai-client.ts';
 import type { AiFile } from '../ai/providers.ts';
-import type { CityClient } from '../city/client.ts';
-import type { Transfer } from '../city/records.ts';
 import type { CustomerMessage } from '../city/types.ts';
-import { BankRecords, type AccountRecord } from '../investigation/bank-records.ts';
-import { collectFacts } from '../investigation/facts.ts';
-import { judgeTheft } from '../investigation/judge-theft.ts';
-import { followMoney } from '../investigation/money-trail.ts';
+import { BankRecords } from '../investigation/bank-records.ts';
 import { readMessage, type Reading } from '../investigation/read-message.ts';
-import type { CaseStore, SavedMessage, Step } from '../store/case-store.ts';
+import type { RunContext, RunContexts } from '../runs/run-context.ts';
+import type { SavedMessage, Step } from '../store/case-store.ts';
 import type { Run } from '../store/event-store.ts';
+import { answerQuestion } from './answer-question.ts';
+import { CaseWork, type Tools } from './case-work.ts';
+import { closeCase } from './closing.ts';
+import { findFreeze, handleRelease } from './release-case.ts';
+import { shortReply } from './short-replies.ts';
+import { TheftCase } from './theft-case.ts';
 
-const MAX_TRIES = 4;
+const MAX_TRIES = 5;
 const RETRY_DELAY_MS = 4_000;
 
-/** Takes each customer message from "received" to "decided", and writes down every step. */
+/** Takes each customer message from "received" to "finished". Messages are worked on side by side. */
 export class CaseDesk {
-  private readonly store: CaseStore;
-  private readonly city: CityClient;
-  private readonly ai: AiClient;
+  private readonly tools: Tools;
+  private readonly contexts: RunContexts;
   private readonly readingQueue = new Map<number, Promise<unknown>>();
   private readonly inProgress = new Set<string>();
 
-  constructor(store: CaseStore, city: CityClient, ai: AiClient) {
-    this.store = store;
-    this.city = city;
-    this.ai = ai;
+  constructor(tools: Tools, contexts: RunContexts) {
+    this.tools = tools;
+    this.contexts = contexts;
   }
 
   /** Saves the message, then works on it without making later events wait. */
   async receive(run: Run, message: CustomerMessage): Promise<void> {
-    await this.store.addMessage(run.id, message);
+    await this.tools.cases.addMessage(run.id, message);
     this.start(run, { message, reading: null, caseId: null });
   }
 
   /** After a restart: continue the messages that were not finished. */
   async resume(run: Run): Promise<void> {
-    for (const saved of await this.store.unfinishedMessages(run.id)) this.start(run, saved);
+    for (const saved of await this.tools.cases.unfinishedMessages(run.id)) {
+      if (run.status === 'ENDED') await this.stopBecauseRunEnded(run, saved.message);
+      else this.start(run, saved);
+    }
   }
 
   private start(run: Run, saved: SavedMessage): void {
@@ -50,32 +54,36 @@ export class CaseDesk {
     const { message } = saved;
     for (let attempt = 1; attempt <= MAX_TRIES; attempt++) {
       try {
-        await this.work(run, saved);
-        await this.store.finishMessage(run.id, message.id, 'DONE');
+        await this.work(await this.contexts.for(run), saved);
+        await this.tools.cases.finishMessage(run.id, message.id, 'DONE');
         return;
       } catch (error) {
+        if (error instanceof RunOverError) return this.stopBecauseRunEnded(run, message).catch(() => undefined);
         console.error(`Run ${run.cityRunId}, ${message.id}: try ${attempt} failed: ${(error as Error).message}`);
         const step: Step = {
-          actor: error instanceof AiUnavailableError ? 'AI' : 'CODE', title: 'Something failed',
+          actor: error instanceof AiUnavailableError ? 'AI' : 'CODE', title: 'Something failed', failed: true, reason: (error as Error).message,
           result: attempt < MAX_TRIES ? 'Trying again' : 'Gave up. A person must look at this message',
-          reason: (error as Error).message, failed: true,
         };
-        await this.store.addStep(run.id, message.id, step).catch(() => undefined);
+        await this.tools.cases.addStep(run.id, message.id, step).catch(() => undefined);
         await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS * attempt));
       }
     }
-    await this.store.finishMessage(run.id, message.id, 'FAILED').catch(() => undefined);
+    await this.tools.cases.finishMessage(run.id, message.id, 'FAILED').catch(() => undefined);
   }
 
-  private async work(run: Run, saved: SavedMessage): Promise<void> {
+  private async stopBecauseRunEnded(run: Run, message: CustomerMessage): Promise<void> {
+    await this.tools.cases.addStep(run.id, message.id, { actor: 'CODE', title: 'The run ended before this was finished', result: 'Nothing more can be done', failed: true });
+    await this.tools.cases.finishMessage(run.id, message.id, 'FAILED');
+  }
+
+  private async work(context: RunContext, saved: SavedMessage): Promise<void> {
     const { message } = saved;
-    const records = new BankRecords(this.city, run.cityRunId);
-    if (!saved.reading) Object.assign(saved, await this.oneAtATime(run.id, () => this.read(run, message, records)));
+    if (!saved.reading) Object.assign(saved, await this.oneAtATime(context.run.id, () => this.read(context, message)));
     const reading = saved.reading!;
-    const joinedEarlierCase = reading.sameMatterAs !== null;
-    if (reading.request === 'REPORT_THEFT' && saved.caseId !== null && !joinedEarlierCase) {
-      await this.investigateTheft(run, message, reading, saved.caseId, records);
-    }
+    if (saved.caseId === null) return answerQuestion(this.tools, context, message, reading);
+    if (reading.sameMatterAs !== null) return this.joinCase(context, message, reading, saved.caseId);
+    if (reading.request === 'RELEASE_FREEZE') return this.release(context, message, reading, saved.caseId);
+    return new TheftCase(await CaseWork.open(this.tools, context, saved.caseId, message, reading)).run();
   }
 
   /** Messages are read in order within a run, so a second caller is matched to the first caller's case. */
@@ -85,79 +93,73 @@ export class CaseDesk {
     return result;
   }
 
-  private async read(run: Run, message: CustomerMessage, records: BankRecords): Promise<{ reading: Reading; caseId: number | null }> {
-    const openCases = await this.store.openCases(run.id);
-    const files = await this.downloadFiles(run, message);
-    const reading = await readMessage(this.ai, run.id, message, records, openCases.map(({ id, summary }) => ({ id, summary })), files);
-    const samePayment = openCases.find((openCase) => openCase.payments.some((ref) => reading.reportedPayments.includes(ref)));
+  private async read(context: RunContext, message: CustomerMessage): Promise<{ reading: Reading; caseId: number | null }> {
+    const { cases, ai, city } = this.tools;
+    const runId = context.run.id;
+    const earlier = await cases.casesOfRun(runId);
+    const files = await this.downloadFiles(context, message);
+    const records = new BankRecords(city, context.run.cityRunId);
+    const reading = await readMessage(ai, runId, message, records, earlier.map(({ id, summary }) => ({ id, summary })), files);
+    const samePayment = earlier.find((other) => other.payments.some((ref) => reading.reportedPayments.includes(ref)));
     if (samePayment) reading.sameMatterAs = samePayment.id;
+    if (reading.request !== 'REPORT_THEFT') reading.sameMatterAs = null;
 
-    const caseId = reading.sameMatterAs ?? (await this.openCaseIfNeeded(run, message, reading));
-    await this.store.saveReading(run.id, message.id, reading, caseId);
-    await this.step(run, message, {
-      actor: 'AI', title: 'Read the message', result: reading.summary,
-      reason: `Request: ${reading.request}. How it happened: ${reading.method}`,
-      evidence: [message.id, ...reading.reportedPayments, ...files.map((file) => file.id)], cityTime: message.at,
+    const joins = earlier.find((other) => other.id === reading.sameMatterAs && !other.closed);
+    const needsCase = reading.request === 'REPORT_THEFT' || reading.request === 'RELEASE_FREEZE';
+    const caseId = joins?.id ?? (needsCase
+      ? await cases.openCase(runId, reading.request, `${message.customer.name}: ${reading.summary}`, joins ? [] : reading.reportedPayments)
+      : null);
+    await cases.saveReading(runId, message.id, reading, caseId);
+    await cases.addStep(runId, message.id, {
+      actor: 'AI', title: 'Read the message', result: reading.summary, cityTime: message.at,
+      reason: `Request: ${reading.request}. How it happened: ${reading.method}${reading.unsureAbout.length ? `. Unsure: ${reading.unsureAbout.join('; ')}` : ''}`,
+      evidence: [message.id, ...reading.reportedPayments, ...files.map((file) => file.id)],
     });
-    if (reading.sameMatterAs !== null) {
-      await this.step(run, message, {
-        actor: samePayment ? 'CODE' : 'AI', title: 'Linked to an earlier case', result: `Same matter as case ${reading.sameMatterAs}`,
-        reason: samePayment ? 'Both messages report the same payment' : 'Same event and same victim',
-      });
-    }
     return { reading, caseId };
   }
 
-  private async openCaseIfNeeded(run: Run, message: CustomerMessage, reading: Reading): Promise<number | null> {
-    const needsCase = reading.request === 'REPORT_THEFT' || reading.request === 'RELEASE_FREEZE';
-    if (!needsCase) return null;
-    return this.store.openCase(run.id, reading.request, `${message.customer.name}: ${reading.summary}`, reading.reportedPayments);
-  }
-
-  private async investigateTheft(run: Run, message: CustomerMessage, reading: Reading, caseId: number, records: BankRecords): Promise<void> {
-    const stolen = (await Promise.all(reading.reportedPayments.map((ref) => records.transfer(ref)))).filter((t) => t !== null);
-    if (stolen.length === 0) {
-      await this.step(run, message, {
-        actor: 'CODE', title: 'No payment to follow', result: 'The report does not point to a payment we can find', reason: reading.unsureAbout.join('; '),
+  /** Another caller about a matter we already know. Their own case would only repeat the work. */
+  private async joinCase(context: RunContext, message: CustomerMessage, reading: Reading, caseId: number): Promise<void> {
+    const { cases, city } = this.tools;
+    const earlierCase = reading.sameMatterAs!;
+    if (caseId !== earlierCase) {
+      const work = await CaseWork.open(this.tools, context, caseId, message, reading);
+      return closeCase(work, {
+        outcome: 'DUPLICATE', reason: `Case ${earlierCase} already covers this matter and is closed`, whatHappened: [`Handled in our case ${earlierCase}`],
+        unsureAbout: [], evidence: [], ownAccounts: message.customer.accounts, mayShareDetails: false,
       });
-      return;
     }
-    const { at } = await this.city.readRun(run.cityRunId);
-    const trail = await followMoney(stolen, records);
-    const facts = collectFacts(trail, await this.sendersOf(stolen, records), new Date(at));
-    await this.store.saveInvestigation(caseId, trail, facts);
-    await this.step(run, message, {
-      actor: 'CODE', title: 'Followed the money', cityTime: at,
-      result: trail.movements.map((m) => `${m.amount} Tk ${m.from} to ${m.to}`).join('; '),
-      reason: `${trail.cashedOut} Tk is already cash. ${trail.holders.reduce((sum, h) => sum + h.stillThere, 0)} Tk is still in accounts`,
-      evidence: trail.movements.map((movement) => movement.ref),
-    });
-
-    const judgement = await judgeTheft(this.ai, run.id, message, reading, trail, facts);
-    await this.store.saveJudgement(caseId, judgement);
-    await this.step(run, message, {
-      actor: 'AI', title: `Decision: ${judgement.verdict}`, cityTime: at, reason: judgement.reason, evidence: judgement.facts,
-      result: judgement.accounts.map((account) => `${account.accountId}: ${account.role} (${account.confidence}% sure)`).join('; '),
+    let cityCaseId = await cases.cityCaseId(caseId);
+    while (!cityCaseId && context.clock.minutesLeft() > 0) {
+      await context.news.wait(context.clock.realMs(1));
+      cityCaseId = await cases.cityCaseId(caseId);
+    }
+    if (!cityCaseId) throw new RunOverError('RUN_FINISHED');
+    await city.addMessage(context.run.cityRunId, cityCaseId, message.id);
+    const text = shortReply('linked', reading.language);
+    if (!(await cases.hasReply(context.run.id, message.id))) {
+      await city.reply(context.run.cityRunId, message.id, text);
+      await cases.saveReply(context.run.id, message.id, text);
+    }
+    await cases.addStep(context.run.id, message.id, {
+      actor: 'CODE', title: 'Joined an earlier case', result: `Same matter as case ${caseId}`, reason: 'Same event and same victim, so one case covers both',
+      cityTime: context.clock.now().toISOString(),
     });
   }
 
-  private async sendersOf(stolen: Transfer[], records: BankRecords): Promise<Map<string, AccountRecord>> {
-    const senders = new Map<string, AccountRecord>();
-    for (const id of new Set(stolen.map((transfer) => transfer.from_account))) {
-      const record = await records.account(id);
-      if (record) senders.set(id, record);
-    }
-    return senders;
+  private async release(context: RunContext, message: CustomerMessage, reading: Reading, caseId: number): Promise<void> {
+    const frozen = await findFreeze({ tools: this.tools, context, message, reading });
+    const work = await CaseWork.open(this.tools, context, caseId, message, reading);
+    if (frozen) return handleRelease(work, frozen);
+    return closeCase(work, {
+      outcome: 'RELEASE_REFUSED', reason: 'We found no active freeze that this customer may ask about', whatHappened: ['No active freeze was found, so there is nothing to lift'],
+      unsureAbout: [], evidence: [], ownAccounts: message.customer.accounts, mayShareDetails: !reading.forSomeoneElse,
+    });
   }
 
-  private downloadFiles(run: Run, message: CustomerMessage): Promise<AiFile[]> {
+  private downloadFiles(context: RunContext, message: CustomerMessage): Promise<AiFile[]> {
     return Promise.all(message.attachments.map(async ({ id }) => ({
-      id, pdfBase64: (await this.city.readFile(run.cityRunId, id)).toString('base64'),
+      id, pdfBase64: (await this.tools.city.readFile(context.run.cityRunId, id)).toString('base64'),
     })));
-  }
-
-  private step(run: Run, message: CustomerMessage, step: Step): Promise<void> {
-    console.log(`Run ${run.cityRunId}, ${message.id}: [${step.actor}] ${step.title}`);
-    return this.store.addStep(run.id, message.id, step);
   }
 }

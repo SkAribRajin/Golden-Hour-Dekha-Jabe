@@ -1,5 +1,7 @@
 import { RateLimiter } from './rate-limiter.ts';
-import type { Account, AccountTransfer, RunState, Transfer } from './records.ts';
+import type {
+  Account, AccountTransfer, ActionBody, ActionResult, CityDocument, Freeze, Outcome, RunState, Transfer,
+} from './records.ts';
 
 const TIMEOUT_MS = 8_000;
 const MAX_ATTEMPTS = 4;
@@ -9,11 +11,14 @@ const SAFE_REQUESTS_PER_SECOND = 8;
 export class CityError extends Error {
   readonly status: number;
   readonly code: string;
+  /** Set when the message already belongs to a case. */
+  readonly caseId: string | undefined;
 
-  constructor(status: number, code: string, message: string) {
+  constructor(status: number, code: string, message: string, caseId?: string) {
     super(`${code}: ${message}`);
     this.status = status;
     this.code = code;
+    this.caseId = caseId;
   }
 }
 
@@ -24,6 +29,7 @@ interface RequestOptions {
   method: 'GET' | 'POST';
   path: string;
   body?: unknown;
+  idempotencyKey?: string;
   /** True when sending the request twice has the same effect as sending it once. */
   repeatable: boolean;
 }
@@ -71,13 +77,84 @@ export class CityClient {
     return (page as { transfers: AccountTransfer[] }).transfers;
   }
 
-  async readFile(runId: string, fileId: string): Promise<Buffer> {
-    await this.limiterFor(runId).wait();
-    const response = await fetch(`${this.baseUrl}/v1/runs/${runId}/files/${encodeURIComponent(fileId)}`, {
+  readFile(runId: string, fileId: string): Promise<Buffer> {
+    return this.download(`/v1/runs/${runId}/files/${encodeURIComponent(fileId)}`);
+  }
+
+  /** `url` is a path, or a full address on the city's own server. The key is never sent anywhere else. */
+  async download(url: string): Promise<Buffer> {
+    const address = new URL(url, this.baseUrl);
+    const source = this.baseUrl + address.pathname + address.search;
+    await this.limiterFor('downloads').wait();
+    const response = await fetch(source, {
       headers: { authorization: `Bearer ${this.key}` }, signal: AbortSignal.timeout(TIMEOUT_MS),
     });
-    if (!response.ok) throw new CityError(response.status, 'FILE_NOT_READ', fileId);
+    if (!response.ok) throw new CityError(response.status, 'FILE_NOT_READ', address.pathname);
     return Buffer.from(await response.arrayBuffer());
+  }
+
+  /** The documents that are the same in every run. */
+  async readDocuments(): Promise<CityDocument[]> {
+    const documents: CityDocument[] = [];
+    let next: string | null = '/v1/documents?limit=50';
+    while (next) {
+      const page = (await this.request('documents', { method: 'GET', path: next, repeatable: true })) as
+        { documents: CityDocument[]; next: string | null };
+      documents.push(...page.documents);
+      next = page.next;
+    }
+    return documents;
+  }
+
+  async readFreeze(runId: string, freezeId: string): Promise<Freeze> {
+    return (await this.lookUp(runId, `/freezes/${encodeURIComponent(freezeId)}`)) as Freeze;
+  }
+
+  async readAction(runId: string, actionId: string): Promise<{ result: ActionResult | null }> {
+    return (await this.lookUp(runId, `/actions/${encodeURIComponent(actionId)}`)) as { result: ActionResult | null };
+  }
+
+  async reply(runId: string, messageId: string, message: string): Promise<void> {
+    await this.request(runId, { method: 'POST', path: `/v1/runs/${runId}/messages/${messageId}/reply`, body: { message }, repeatable: false });
+  }
+
+  /** Returns the city's case id. Opening again for the same message returns the same case. */
+  async openCase(runId: string, messageIds: string[]): Promise<string> {
+    const path = `/v1/runs/${runId}/cases`;
+    try {
+      const opened = await this.request(runId, { method: 'POST', path, body: { message_ids: messageIds }, repeatable: true });
+      return (opened as { case_id: string }).case_id;
+    } catch (error) {
+      if (error instanceof CityError && error.code === 'MESSAGE_IN_CASE' && error.caseId) return error.caseId;
+      throw error;
+    }
+  }
+
+  async addMessage(runId: string, caseId: string, messageId: string): Promise<void> {
+    try {
+      await this.request(runId, {
+        method: 'POST', path: `/v1/runs/${runId}/cases/${caseId}/messages`, body: { message_id: messageId }, repeatable: true,
+      });
+    } catch (error) {
+      if (!(error instanceof CityError && error.code === 'MESSAGE_IN_CASE')) throw error;
+    }
+  }
+
+  /** The key lets the bank recognise a repeat. The caller decides whether to repeat. */
+  async startAction(runId: string, caseId: string, body: ActionBody, idempotencyKey: string): Promise<{ action_id: string; ready_at: string }> {
+    return (await this.request(runId, {
+      method: 'POST', path: `/v1/runs/${runId}/cases/${caseId}/actions`, body, idempotencyKey, repeatable: false,
+    })) as { action_id: string; ready_at: string };
+  }
+
+  async closeCase(
+    runId: string, caseId: string, body: { outcome: Outcome; message_to_caller: string; report_to_bank: string; evidence: string[] },
+  ): Promise<void> {
+    try {
+      await this.request(runId, { method: 'POST', path: `/v1/runs/${runId}/cases/${caseId}/close`, body, repeatable: true });
+    } catch (error) {
+      if (!(error instanceof CityError && error.code === 'CASE_CLOSED')) throw error;
+    }
   }
 
   private lookUp(runId: string, path: string): Promise<unknown> {
@@ -96,7 +173,7 @@ export class CityClient {
     }
   }
 
-  private async sendOnce({ method, path, body }: RequestOptions): Promise<unknown> {
+  private async sendOnce({ method, path, body, idempotencyKey }: RequestOptions): Promise<unknown> {
     let response: Response;
     let text: string;
     try {
@@ -105,6 +182,7 @@ export class CityClient {
         headers: {
           authorization: `Bearer ${this.key}`,
           ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+          ...(idempotencyKey ? { 'idempotency-key': idempotencyKey } : {}),
         },
         body: body === undefined ? undefined : JSON.stringify(body),
         signal: AbortSignal.timeout(TIMEOUT_MS),
@@ -115,8 +193,9 @@ export class CityClient {
     }
     const data = parseJson(text);
     if (response.ok) return data;
-    const { error = 'UNKNOWN', message = text.slice(0, 200) } = (data ?? {}) as { error?: string; message?: string };
-    throw new CityError(response.status, error, message);
+    const { error = 'UNKNOWN', message = text.slice(0, 200), case_id: caseId } =
+      (data ?? {}) as { error?: string; message?: string; case_id?: string };
+    throw new CityError(response.status, error, message, caseId);
   }
 
   private limiterFor(runId: string): RateLimiter {

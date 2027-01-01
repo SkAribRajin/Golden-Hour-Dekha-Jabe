@@ -10,17 +10,24 @@ export interface MessageDesk {
   resume(run: Run): Promise<void>;
 }
 
+/** The part that saves results, rule changes and other news for the cases. */
+export interface News {
+  receive(run: Run, event: CityEvent): Promise<void>;
+}
+
 /** Works through the saved events of each run, in order, after the city has had its 200. */
 export class EventProcessor {
   private readonly store: EventStore;
   private readonly city: CityClient;
   private readonly desk: MessageDesk;
+  private readonly news: News;
   private readonly busy = new Map<number, { again: boolean }>();
 
-  constructor(store: EventStore, city: CityClient, desk: MessageDesk) {
+  constructor(store: EventStore, city: CityClient, desk: MessageDesk, news: News) {
     this.store = store;
     this.city = city;
     this.desk = desk;
+    this.news = news;
   }
 
   /** Starts work on a run, or tells work already in progress to look again when it finishes. */
@@ -87,7 +94,7 @@ export class EventProcessor {
       case 'RUN_ENDED':
         return this.store.markEnded(run.id);
       default:
-        console.log(`Run ${run.cityRunId}: saved ${event.kind} #${event.n}, no handler yet`);
+        return this.news.receive(run, event);
     }
   }
 

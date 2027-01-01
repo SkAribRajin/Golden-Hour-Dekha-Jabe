@@ -63,3 +63,74 @@ export interface RunState {
 }
 
 export const CASH = 'CASH';
+
+export interface CityFile {
+  id: string;
+  name: string;
+  url: string;
+}
+
+export interface CityDocument {
+  id: string;
+  issuer: string;
+  title: string;
+  issued: string;
+  effective: string;
+  replaces: string | null;
+  body: string | null;
+  attachment: CityFile | null;
+}
+
+export type Info =
+  | 'TRANSACTION_ID' | 'AMOUNT_AND_TIME' | 'RECIPIENT' | 'PAYMENT_PROOF' | 'ONE_TIME_CODE'
+  | 'RECENT_ACTIVITY' | 'POLICE_REPORT' | 'HOW_IT_HAPPENED' | 'SOURCE_OF_MONEY';
+
+export type ActionBody =
+  | { type: 'WATCH_ACCOUNT'; account_id: string; minutes: number }
+  | { type: 'ASK_CALLER'; info: Info; message_id: string }
+  | { type: 'REQUEST_FREEZE'; account_id: string; amount: number; basis: string; evidence: string[]; channel?: 'NIGHT' }
+  | { type: 'CONFIRM_FREEZE'; freeze_id: string; basis: string; evidence: string[] }
+  | { type: 'RELEASE_FREEZE'; freeze_id: string; reason: string; evidence: string[] }
+  | { type: 'ESCALATE'; account_id: string; amount: number; evidence: string[] }
+  | { type: 'SEND_CODE'; account_id: string }
+  | { type: 'LIST_REQUESTS' };
+
+export type Refusal =
+  | 'BASIS_INVALID' | 'EVIDENCE_MISSING' | 'POLICE_REPORT_REQUIRED' | 'OVER_LIMIT' | 'WRONG_CHANNEL'
+  | 'DUPLICATE_REQUEST' | 'INSUFFICIENT_BALANCE' | 'FREEZE_ENDED';
+
+export interface FreezeResult {
+  status: 'ACCEPTED' | 'REJECTED';
+  freeze_id?: string;
+  kind?: 'TEMPORARY' | 'PERMANENT';
+  renewed?: boolean;
+  reason?: Refusal;
+}
+
+export interface CallerAnswer {
+  status: 'AVAILABLE' | 'LATER' | 'NONE';
+  evidence_id?: string;
+  text?: string;
+  attachments?: CityFile[];
+}
+
+export interface Approval {
+  status: 'APPROVED' | 'REFUSED';
+  evidence_id?: string;
+  amount?: number;
+  reason?: Refusal;
+}
+
+export interface FreezeRequest {
+  account_id: string;
+  amount: number;
+  basis: string;
+  status: 'PENDING' | 'ACCEPTED' | 'REJECTED';
+  freeze_id?: string;
+}
+
+export type ActionResult =
+  | FreezeResult | CallerAnswer | Approval
+  | { phone: string; code: string } | { requests: FreezeRequest[] } | { account_id: string; ends_at: string };
+
+export type Outcome = 'RECOVERED' | 'PARTIAL' | 'LOST' | 'REJECTED' | 'DUPLICATE' | 'RELEASED' | 'RELEASE_REFUSED';

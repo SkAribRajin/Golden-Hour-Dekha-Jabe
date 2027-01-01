@@ -22,8 +22,9 @@ export interface Question<T> {
   /** Checks the answer against our facts. Returns the problems found. */
   findProblems?: (answer: T) => string[];
   files?: AiFile[];
-  runId: number;
-  messageId: string;
+  /** `null` when the question belongs to no run, such as reading a bank document. */
+  runId: number | null;
+  messageId: string | null;
 }
 
 /** The only door to the AI: redacts, calls, checks the format and the facts, retries, and records the cost. */
@@ -80,7 +81,7 @@ export class AiClient {
   /** After a restart the same question comes again. A saved answer costs nothing. */
   private async savedAnswer<T>(question: Question<T>, hash: string): Promise<T | null> {
     const rows = await this.db.query(
-      'SELECT answer FROM ai_calls WHERE run_id = $1 AND message_id = $2 AND request_hash = $3 LIMIT 1',
+      'SELECT answer FROM ai_calls WHERE run_id IS NOT DISTINCT FROM $1 AND message_id IS NOT DISTINCT FROM $2 AND request_hash = $3 LIMIT 1',
       [question.runId, question.messageId, hash]);
     return rows[0] ? check(question, rows[0].answer).answer : null;
   }

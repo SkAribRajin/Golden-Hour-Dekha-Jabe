@@ -15,7 +15,9 @@ const DAY = 24 * HOUR;
 const LARGE_PAYMENT = 1_000;
 
 /** Turns bank records into short, checkable facts. Signs of guilt and of innocence are both collected. */
-export function collectFacts(trail: MoneyTrail, senders: Map<string, AccountRecord>, cityNow: Date): Fact[] {
+export function collectFacts(
+  trail: MoneyTrail, senders: Map<string, AccountRecord>, cityNow: Date, background: Omit<Fact, 'id'>[] = [],
+): Fact[] {
   const facts: Fact[] = [];
   const add = (about: string, text: string | null) => {
     if (text) facts.push({ id: `F${facts.length + 1}`, about, text });
@@ -42,7 +44,30 @@ export function collectFacts(trail: MoneyTrail, senders: Map<string, AccountReco
       add(holder.accountId, 'This bank is not connected, so the owner, balance and older transfers are hidden');
     }
   }
+  for (const { about, text } of background) add(about, text);
   return facts;
+}
+
+/** Facts about one account whose owner wants frozen money back. */
+export function collectReleaseFacts(
+  record: AccountRecord, frozenPayments: AccountTransfer[], cityNow: Date, background: Omit<Fact, 'id'>[],
+): Fact[] {
+  const { account, transfers } = record;
+  const texts = [
+    `${account.type} account at ${account.bank}, opened ${account.opened}`,
+    ...frozenPayments.map((payment) => describeReportedPayment(record, payment.ref)?.replaceAll('the sender', 'this account').replace('this receiver', 'this payer')),
+    `Months before this one (in/out Tk): ${account.monthly.slice(1).map((m) => `${m.month} ${m.in}/${m.out}`).join(', ')}`,
+    describeThisMonth(record), describeStrangers(transfers, cityNow), describeRegularPartners(transfers),
+    describeCashOuts(transfers, cityNow), describeSim(record, cityNow), describeIncome(transfers, frozenPayments),
+  ].filter((text): text is string => Boolean(text));
+  return [...texts.map((text) => ({ about: account.account_id, text })), ...background].map((fact, index) => ({ id: `F${index + 1}`, ...fact }));
+}
+
+/** Earlier income shows whether the story, such as "my salary", was ever true for this account. */
+function describeIncome(transfers: AccountTransfer[], frozen: AccountTransfer[]): string {
+  const income = transfers.filter((t) => t.dir === 'IN' && t.amount >= LARGE_PAYMENT && !frozen.some((payment) => payment.ref === t.ref)).slice(0, 12);
+  if (income.length === 0) return `No other payment of ${LARGE_PAYMENT} Tk or more has come in`;
+  return `Other income of ${LARGE_PAYMENT} Tk or more: ${income.map((t) => `${t.at.slice(0, 10)} ${t.amount} Tk from ${t.other ?? t.other_bank}${t.memo ? ` "${t.memo}"` : ''}`).join('; ')}`;
 }
 
 function describeReportedPayment(sender: AccountRecord, ref: string): string | null {

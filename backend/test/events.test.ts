@@ -19,7 +19,7 @@ async function setUp(city: Partial<CityClient> = {}) {
   const db = await openDatabase(null);
   const store = new EventStore(db, 'http://city');
   const desk = { receive: async () => {}, resume: async () => {} };
-  return { db, store, processor: new EventProcessor(store, city as CityClient, desk) };
+  return { db, store, processor: new EventProcessor(store, city as CityClient, desk, { receive: async () => {} }) };
 }
 
 async function until(condition: () => Promise<boolean> | boolean) {

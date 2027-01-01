@@ -42,6 +42,11 @@ export class EventStore {
       [runId, endsAt, secondsPerMinute]);
   }
 
+  async secondsPerMinute(runId: number): Promise<number> {
+    const rows = await this.db.query('SELECT seconds_per_minute FROM runs WHERE id = $1', [runId]);
+    return Number(rows[0]?.seconds_per_minute ?? 9);
+  }
+
   async markEnded(runId: number): Promise<void> {
     await this.db.query(`UPDATE runs SET status = 'ENDED' WHERE id = $1`, [runId]);
   }

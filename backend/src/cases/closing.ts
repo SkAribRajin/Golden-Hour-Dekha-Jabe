@@ -29,6 +29,10 @@ To the customer:
 - Never name other people or other people's accounts. A freeze is not a refund, so never promise that or when the money comes back.
 - Doubts about other people's accounts, and how sure we are about them, are for the bank only.
 - Never accuse the customer of lying. Say what the records show.
+- RECOVERED or PARTIAL: the money is frozen, so the other side can't use it, but the customer does not have it back yet. Say "frozen" or
+  "held", never "recovered" or "returned". Their bank will tell them the next steps.
+- REJECTED: say what the records show, and that they can contact their bank if they have more information.
+- RELEASED: say only that the freeze is lifted and the money can be used again.
 - RELEASE_REFUSED: say that the records do not support the request, and that they can bring proof of where the money came from to
   their bank. Never mention a theft report, a victim or an investigation, and do not promise that the money will come back.
 - When mayShareDetails is false, say only that the report was received and handled, and that the account owner should contact
@@ -76,15 +80,18 @@ function writeClosing(work: CaseWork, facts: ClosingFacts): Promise<z.infer<type
 
 /** A small model sometimes slips in a letter from another language. */
 const OTHER_SCRIPT = /[^\p{Script=Latin}\p{Script=Bengali}\p{Script=Common}\p{Script=Inherited}]/u;
+/** A freeze is not a refund. */
+const SAYS_MONEY_IS_BACK = /recover|refunded|উদ্ধার/i;
 const BANGLA_LETTERS = /\p{Script=Bengali}/u;
 
 export function problemsForCustomer(
-  text: string, facts: Pick<ClosingFacts, 'mayShareDetails' | 'ownAccounts'>, allowed: Set<number>, language?: Reading['language'],
+  text: string, facts: Pick<ClosingFacts, 'mayShareDetails' | 'ownAccounts'> & { outcome?: Outcome }, allowed: Set<number>, language?: Reading['language'],
 ): string[] {
   const numbers = [...numbersIn(text)];
   const accounts = (text.match(/\b(?:BC|DW|NB|OH|SK)-\d+/g) ?? []).filter((id) => !facts.ownAccounts.includes(id));
   return [
     ...(OTHER_SCRIPT.test(text) ? ['messageToCaller: use only Bangla or English letters'] : []),
+    ...((facts.outcome === 'RECOVERED' || facts.outcome === 'PARTIAL') && SAYS_MONEY_IS_BACK.test(text) ? ['messageToCaller: the customer does not have the money back. Say that it is frozen or held'] : []),
     ...(language && language !== 'BANGLA' && BANGLA_LETTERS.test(text) ? [`messageToCaller: the language is ${language}, so use only English letters`] : []),
     ...numbers.filter((n) => !allowed.has(n)).map((n) => `messageToCaller: ${n} is not in the information`),
     ...accounts.map((id) => `messageToCaller: must not name the account ${id}`),

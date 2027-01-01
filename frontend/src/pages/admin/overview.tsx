@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { Link } from 'react-router';
 import { useCases, useFailures, useOverview } from '../../api/queries.ts';
 import { MoneyBar } from '../../case/money-bar.tsx';
@@ -15,12 +15,12 @@ export function OverviewPage() {
         {(overview) => (
           <div className="space-y-8">
             <ul className="grid grid-cols-2 gap-px bg-line sm:grid-cols-3 lg:grid-cols-6">
-              <Figure to="/admin/cases" label="Cases" value={overview.cases} />
-              <Figure to="/admin/cases" label="Still open" value={overview.openCases} />
-              <Figure to="/admin/cases" label="Urgent" value={overview.urgent} isBad={overview.urgent > 0} />
-              <Figure to="/admin/questions" label="Questions" value={overview.questions} />
-              <Figure to="/admin/failures" label="Failed steps" value={overview.failures} isBad={overview.failures > 0} />
-              <Figure to="/admin/cost" label="AI cost" value={dollars(overview.costUsd)} />
+              <Figure index={0} to="/admin/cases" label="Cases" value={overview.cases} />
+              <Figure index={1} to="/admin/cases" label="Still open" value={overview.openCases} />
+              <Figure index={2} to="/admin/cases" label="Urgent" value={overview.urgent} isBad={overview.urgent > 0} />
+              <Figure index={3} to="/admin/questions" label="Questions" value={overview.questions} />
+              <Figure index={4} to="/admin/failures" label="Failed steps" value={overview.failures} isBad={overview.failures > 0} />
+              <Figure index={5} to="/admin/cost" label="AI cost" value={dollars(overview.costUsd)} />
             </ul>
             <Section title="Stolen money, all cases together" aside={overview.run && `Run ${overview.run.name}`}><MoneyBar money={overview.money} /></Section>
             <div className="grid gap-8 lg:grid-cols-2"><NeedsAttention /><LatestFailures /></div>
@@ -31,10 +31,10 @@ export function OverviewPage() {
   );
 }
 
-function Figure({ to, label, value, isBad = false }: { to: string; label: string; value: ReactNode; isBad?: boolean }) {
+function Figure({ index, to, label, value, isBad = false }: { index: number; to: string; label: string; value: ReactNode; isBad?: boolean }) {
   return (
-    <li className="bg-ink">
-      <Link to={to} className="flex h-full flex-col-reverse justify-end px-4 py-3 hover:bg-panel">
+    <li className="animate-rise bg-ink" style={{ '--i': index } as CSSProperties}>
+      <Link to={to} className="press flex h-full flex-col-reverse justify-end px-4 py-3 hover:bg-panel">
         <span className="text-sm text-muted">{label}</span>
         <span className={`font-display text-3xl font-semibold tabular-nums ${isBad ? 'text-urgent' : ''}`}>{value}</span>
       </Link>

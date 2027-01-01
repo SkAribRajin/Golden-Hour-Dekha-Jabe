@@ -18,6 +18,18 @@
   --color-tab: #e64749;
   --color-unsure: #f1b75e;
   --color-frozen: #93c9ff;
+
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-decel: cubic-bezier(0.05, 0.7, 0.1, 1);
+  --ease-accel: cubic-bezier(0.3, 0, 0.8, 0.15);
+}
+
+/* Motion. Every duration on the site comes from here, and lib/motion.ts reads the same values. */
+:root {
+  --motion-fast: 120ms;
+  --motion-base: 220ms;
+  --motion-slow: 450ms;
+  --motion-stagger: 30ms;
 }
 
 @layer base {
@@ -34,11 +46,41 @@
 @utility cut { clip-path: polygon(0 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%); }
 @utility cut-sm { clip-path: polygon(0 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%); }
 
+/* Only transform and opacity move. Small controls may also change colour. */
 @keyframes turn { to { transform: rotate(360deg); } }
-@keyframes arrive { from { background-color: color-mix(in srgb, var(--color-clio) 16%, transparent); } }
-@utility animate-turn { animation: turn 240s linear infinite; transform-origin: center; }
-@utility animate-arrive { animation: arrive 1.6s ease-out; }
+@keyframes rise { from { opacity: 0; transform: translateY(10px); } }
+@keyframes appear { from { opacity: 0; } }
+@keyframes light-up { from { opacity: 1; } }
 
+@utility animate-turn { animation: turn 240s linear infinite; transform-origin: center; }
+@utility animate-appear { animation: appear var(--motion-base) var(--ease-decel) backwards; }
+/* For the main block of a page and small grids. Set --i to 0 to 5 to let items follow each other: at most 370ms in all. */
+@utility animate-rise { animation: rise var(--motion-base) var(--ease-decel) calc(var(--i, 0) * var(--motion-stagger)) backwards; }
+/* A new step rises in, and a light over it fades after a second. */
+@utility animate-arrive {
+  position: relative;
+  animation: rise var(--motion-slow) var(--ease-decel);
+  &::after {
+    content: ''; position: absolute; inset: 0; pointer-events: none; opacity: 0;
+    background: color-mix(in srgb, var(--color-clio) 16%, transparent);
+    animation: light-up var(--motion-slow) var(--ease-accel) 1s backwards;
+  }
+}
+@utility fade { transition: opacity var(--motion-base) var(--ease-standard); }
+/* Everything that can be pressed answers the finger at once. */
+@utility press {
+  transition: color var(--motion-fast) var(--ease-standard), background-color var(--motion-fast) var(--ease-standard), transform var(--motion-fast) var(--ease-standard);
+  &:active:not(:disabled) { transform: scale(0.98); }
+}
+
+@layer base {
+  dialog[open] { animation: rise var(--motion-base) var(--ease-decel); }
+  dialog[open]::backdrop { animation: appear var(--motion-base) var(--ease-decel); }
+}
+
+/* Less motion: every change still happens, but at once. */
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation: none !important; transition: none !important; }
+  :root { --motion-fast: 0ms; --motion-base: 0ms; --motion-slow: 0ms; --motion-stagger: 0ms; }
+  *, *::before, *::after, *::backdrop { animation: none !important; transition: none !important; }
+  .press:active { transform: none !important; }
 }

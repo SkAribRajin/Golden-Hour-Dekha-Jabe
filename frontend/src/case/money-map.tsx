@@ -48,7 +48,7 @@ function Stop({ stop, isReached }: { stop: PlacedStop; isReached: boolean }) {
   const isCash = stop.role === 'CASH';
   const bottom = stop.frozen > 0 ? `${taka(stop.frozen)} frozen` : isCash ? taka(stop.received) : word;
   return (
-    <g transform={`translate(${stop.x} ${stop.y})`} opacity={isReached ? 1 : 0.3} className="transition-opacity duration-300">
+    <g transform={`translate(${stop.x} ${stop.y})`} opacity={isReached ? 1 : 0.3} className="fade">
       <path d={`M0 0H${BOX.width}V${BOX.height - 12}L${BOX.width - 12} ${BOX.height}H0Z`} fill="var(--color-panel)" stroke={stop.frozen ? 'var(--color-frozen)' : 'var(--color-line)'} strokeWidth={stop.frozen ? 2 : 1} />
       <rect width="5" height={BOX.height} fill={EDGE[tone] ?? EDGE.plain} />
       <text x="16" y="21" fontSize="12.5" fill="var(--color-muted)">{isCash ? 'Out of the banks' : stop.bank ? bankName(stop.bank) : 'Bank not known'}</text>
@@ -62,7 +62,7 @@ function Stop({ stop, isReached }: { stop: PlacedStop; isReached: boolean }) {
 function FlowLine({ flow, thickness }: { flow: Flow; thickness: number }) {
   const [start, c1, c2, end] = curveOf(flow);
   return (
-    <path d={`M${start.x} ${start.y}C${c1.x} ${c1.y} ${c2.x} ${c2.y} ${end.x} ${end.y}`} fill="none" strokeWidth={thickness} markerEnd="url(#arrow)"
+    <path d={`M${start.x} ${start.y}C${c1.x} ${c1.y} ${c2.x} ${c2.y} ${end.x} ${end.y}`} className="animate-appear" fill="none" strokeWidth={thickness} markerEnd="url(#arrow)"
       stroke={flow.to.role === 'CASH' ? 'var(--color-tab)' : 'var(--color-muted)'} strokeOpacity="0.55" />
   );
 }

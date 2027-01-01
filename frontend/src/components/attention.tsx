@@ -1,6 +1,7 @@
 import { CircleHelp, Siren, UserRound } from 'lucide-react';
 import type { Attention } from '../../../backend/src/portal/shapes.ts';
 import type { Tone } from '../lib/words.ts';
+import { ClioFace } from './clio.tsx';
 import { Tag } from './tag.tsx';
 
 export const ATTENTION: Record<Attention['kind'], { word: string; tone: Tone; Icon: typeof Siren }> = {
@@ -27,7 +28,7 @@ export function AttentionList({ items }: { items: Attention[] }) {
         const isUrgent = tone === 'urgent';
         return (
           <li key={item.kind + item.why} className={`flex gap-3 border-l-4 px-4 py-3 ${isUrgent ? 'border-urgent bg-urgent/10' : 'border-unsure bg-unsure/10'}`}>
-            <Icon size={20} className={`mt-0.5 shrink-0 ${isUrgent ? 'text-urgent' : 'text-unsure'}`} aria-hidden />
+            {item.kind === 'UNSURE' ? <ClioFace size={36} /> : <Icon size={20} className="mt-0.5 shrink-0 text-urgent" aria-hidden />}
             <div>
               <p><strong className={isUrgent ? 'text-urgent' : 'text-unsure'}>{word}.</strong> {item.why}</p>
               <p className="text-sm text-muted">Check: {item.check}</p>

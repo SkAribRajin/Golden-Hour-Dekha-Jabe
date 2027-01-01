@@ -11,7 +11,7 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> { look?: k
 export function Button({ look = 'main', className = '', type = 'button', ...rest }: ButtonProps) {
   return (
     <button type={type} {...rest}
-      className={`cut-sm inline-flex min-h-10 items-center justify-center gap-2 px-4 py-2 font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${BUTTON_LOOK[look]} ${className}`} />
+      className={`cut-sm inline-flex min-h-10 items-center justify-center gap-2 px-4 py-2 font-medium press disabled:cursor-not-allowed disabled:opacity-50 ${BUTTON_LOOK[look]} ${className}`} />
   );
 }
 

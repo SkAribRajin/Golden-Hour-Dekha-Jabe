@@ -5,6 +5,7 @@ import { Section } from '../components/page.tsx';
 import { Tag } from '../components/tag.tsx';
 import { bankName } from '../lib/banks.ts';
 import { count } from '../lib/format.ts';
+import { hasMotion } from '../lib/motion.ts';
 import { role, verdict } from '../lib/words.ts';
 import { Corrections } from './corrections.tsx';
 
@@ -19,7 +20,7 @@ export function Verdict({ view }: { view: CaseView }) {
     );
   }
   return (
-    <section aria-label="Clio's decision" className="flex items-start gap-4 bg-panel p-5 cut sm:gap-5">
+    <section aria-label="Clio's decision" className="animate-rise flex items-start gap-4 bg-panel p-5 cut sm:gap-5">
       <ClioFace size={72} />
       <div className="min-w-0">
         <p className="text-sm text-muted">Clio's decision</p>
@@ -37,7 +38,7 @@ export function Reasons({ view }: { view: CaseView }) {
   const judged = view.stops.filter((stop) => stop.confidence !== null);
   const showFact = (id: string) => {
     setFact(id);
-    document.getElementById(`fact-${id}`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    document.getElementById(`fact-${id}`)?.scrollIntoView({ block: 'nearest', behavior: hasMotion() ? 'smooth' : 'auto' });
   };
   if (!view.verdict) return null;
   return (
@@ -52,20 +53,23 @@ export function Reasons({ view }: { view: CaseView }) {
 function Account({ stop, onFact }: { stop: MapStop; onFact: (id: string) => void }) {
   const { word, tone } = role(stop.role);
   return (
-    <li className="py-3 first:pt-0">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <span className="font-mono">{stop.id}</span>
-        <span className="text-muted">{bankName(stop.bank)}</span>
-        <Tag tone={tone}>{word}</Tag>
-        <span className="text-sm text-muted">{stop.confidence}% sure, by the AI's own estimate</span>
+    <li className="flex gap-3 py-3 first:pt-0">
+      <ClioFace size={36} />
+      <div className="min-w-0">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <span className="font-mono">{stop.id}</span>
+          <span className="text-muted">{bankName(stop.bank)}</span>
+          <Tag tone={tone}>{word}</Tag>
+          <span className="text-sm text-muted">{stop.confidence}% sure, by the AI's own estimate</span>
+        </div>
+        <p className="mt-1 max-w-[80ch]">{stop.reason ?? `${bankName(stop.bank)} can see the reason. It rests on that bank's private records.`}</p>
+        {stop.facts.length > 0 && (
+          <p className="mt-1.5 flex flex-wrap items-center gap-1.5 text-sm text-muted">
+            Because of
+            {stop.facts.map((id) => <button key={id} type="button" onClick={() => onFact(id)} aria-label={`Show fact ${id}`} className="press bg-raised px-2 py-0.5 font-mono text-text hover:bg-line">{id}</button>)}
+          </p>
+        )}
       </div>
-      <p className="mt-1 max-w-[80ch]">{stop.reason ?? `${bankName(stop.bank)} can see the reason. It rests on that bank's private records.`}</p>
-      {stop.facts.length > 0 && (
-        <p className="mt-1.5 flex flex-wrap items-center gap-1.5 text-sm text-muted">
-          Because of
-          {stop.facts.map((id) => <button key={id} type="button" onClick={() => onFact(id)} aria-label={`Show fact ${id}`} className="bg-raised px-2 py-0.5 font-mono text-text hover:bg-line">{id}</button>)}
-        </p>
-      )}
     </li>
   );
 }

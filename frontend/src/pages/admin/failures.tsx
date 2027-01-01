@@ -1,4 +1,5 @@
 import { useFailures } from '../../api/queries.ts';
+import { ClioFace } from '../../components/clio.tsx';
 import { CaseLink } from '../../components/links.tsx';
 import { Empty, Loaded, PageHead } from '../../components/page.tsx';
 import { Tag } from '../../components/tag.tsx';
@@ -21,7 +22,7 @@ export function FailuresPage() {
                   <p>{failure.caseId ? <CaseLink id={failure.caseId} /> : 'No case'}{failure.run && `, ${failure.run}`}</p>
                 </div>
                 <div className="min-w-0">
-                  <p className="flex flex-wrap items-center gap-2"><strong className="font-semibold">{plain(failure.what)}</strong><Tag tone={failure.kind === 'MESSAGE' ? 'urgent' : 'plain'}>{KINDS[failure.kind]}</Tag></p>
+                  <p className="flex flex-wrap items-center gap-2">{failure.kind === 'AI' && <ClioFace size={26} />}<strong className="font-semibold">{plain(failure.what)}</strong><Tag tone={failure.kind === 'MESSAGE' ? 'urgent' : 'plain'}>{KINDS[failure.kind]}</Tag></p>
                   <p className="break-words text-muted">{plain(failure.why)}</p>
                 </div>
                 <p className="border-l-2 border-clio pl-3"><span className="block text-sm text-clio">What happened next</span>{plain(failure.next)}</p>

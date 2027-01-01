@@ -3,11 +3,13 @@ import { useState } from 'react';
 import type { CaseRow } from '../../../backend/src/portal/shapes.ts';
 import { useCases, useIsRunOver } from '../api/queries.ts';
 import { AttentionTags } from '../components/attention.tsx';
+import { ClioFace } from '../components/clio.tsx';
 import { CaseLink } from '../components/links.tsx';
 import { Empty, Loaded, PageHead } from '../components/page.tsx';
 import { Tag } from '../components/tag.tsx';
 import { useArea } from '../lib/area.tsx';
 import { count, dollars, taka, time } from '../lib/format.ts';
+import { useGlider } from '../lib/motion.ts';
 import { outcome } from '../lib/words.ts';
 
 const FILTERS: { name: string; keep: (row: CaseRow) => boolean }[] = [
@@ -33,15 +35,17 @@ function CaseTable({ rows }: { rows: CaseRow[] }) {
   const [filter, setFilter] = useState(FILTERS[0]!);
   const [words, setWords] = useState('');
   const { name } = useArea();
+  const { group, glider } = useGlider<HTMLDivElement>(rows.length > 0 ? filter.name : '');
   if (rows.length === 0) return <Empty title="No cases in this run yet">They appear here by themselves. To see earlier work, choose another run at the top.</Empty>;
   const shown = rows.filter((row) => filter.keep(row) && matches(row, words)).sort(byNeed);
   return (
     <>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap gap-1" role="group" aria-label="Show">
+        <div ref={group} className="relative flex flex-wrap gap-1" role="group" aria-label="Show">
+          <span ref={glider} hidden aria-hidden className="cut-sm pointer-events-none absolute origin-top-left bg-text" />
           {FILTERS.map((option) => (
             <button key={option.name} type="button" aria-pressed={option === filter} onClick={() => setFilter(option)}
-              className={`cut-sm px-3 py-1.5 font-medium ${option === filter ? 'bg-text text-ink' : 'text-muted hover:bg-raised hover:text-text'}`}>
+              className={`press cut-sm relative px-3 py-1.5 font-medium ${option === filter ? 'text-ink' : 'text-muted hover:bg-raised hover:text-text'}`}>
               {option.name} <span className="font-mono text-sm">{rows.filter(option.keep).length}</span>
             </button>
           ))}
@@ -84,7 +88,7 @@ function Row({ row }: { row: CaseRow }) {
         {first && <p className="mt-1 max-w-[72ch] text-sm">{first.why}</p>}
         <p className="mt-1 font-mono text-xs text-muted">Case {row.id}{row.cityCaseId && `, city ${row.cityCaseId}`}, {row.run}, {row.banks.join(' + ')}</p>
       </td>
-      <td className="py-3 pr-4"><Tag tone={tone}>{word}</Tag></td>
+      <td className="py-3 pr-4"><span className="flex items-center gap-2">{row.outcome && <ClioFace size={26} />}<Tag tone={tone}>{word}</Tag></span></td>
       <td className="hidden py-3 pr-4 text-right font-mono whitespace-nowrap sm:table-cell">{row.money.stolen ? taka(row.money.stolen) : '-'}</td>
       <td className="hidden py-3 pr-4 text-right font-mono whitespace-nowrap text-frozen sm:table-cell">{frozen ? taka(frozen) : '-'}</td>
       <td className="hidden py-3 pr-4 text-right font-mono lg:table-cell">{dollars(row.costUsd)}</td>

@@ -3,6 +3,7 @@ import type { CaseView } from '../../../backend/src/portal/shapes.ts';
 import { NOT_FOUND } from '../api/client.ts';
 import { useCase, useIsRunOver } from '../api/queries.ts';
 import { AttentionList, AttentionTags } from '../components/attention.tsx';
+import { ClioFace } from '../components/clio.tsx';
 import { FreezeEnd } from '../components/freeze-end.tsx';
 import { FreezeTag } from '../components/freeze-tag.tsx';
 import { CaseLink, DocumentLink } from '../components/links.tsx';
@@ -71,7 +72,7 @@ function Case({ view }: { view: CaseView }) {
                 <ul className="space-y-1">{view.linked.map((other, index) => <li key={other.id ?? `hidden-${index}`}>{other.id ? <CaseLink id={other.id}>{other.text}</CaseLink> : other.text}</li>)}</ul>
               </Section>
             )}
-            {view.reportToBank && <Section title="Report to the bank"><p>{plain(view.reportToBank)}</p></Section>}
+            {view.reportToBank && <Section title="Report to the bank"><p className="mb-2 flex items-center gap-2 text-sm text-clio"><ClioFace size={26} />Written by Clio</p><p>{plain(view.reportToBank)}</p></Section>}
             <Section title="Who can see this"><p className="text-sm text-muted">
               {view.banks.map(bankName).join(', ')}. Each bank sees the same story, but account details only for its own accounts, and the customer's words only if the customer wrote through it.
             </p></Section>
@@ -102,7 +103,7 @@ function Messages({ view }: { view: CaseView }) {
 }
 
 function Reply({ label, text }: { label: string; text: string }) {
-  return <div className="mt-3 border-l-2 border-clio pl-3"><p className="text-sm text-clio">{label}</p><p className="whitespace-pre-wrap">{text}</p></div>;
+  return <div className="mt-3 border-l-2 border-clio pl-3"><p className="mb-1 flex items-center gap-2 text-sm text-clio"><ClioFace size={26} />{label}</p><p className="whitespace-pre-wrap">{text}</p></div>;
 }
 
 function Freezes({ view }: { view: CaseView }) {

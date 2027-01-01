@@ -8,7 +8,7 @@ import { count, dollars } from '../../lib/format.ts';
 export function CostPage() {
   return (
     <>
-      <PageHead title="AI cost">An estimate from the list prices. We use free plans, so this is what a paying bank would spend.</PageHead>
+      <PageHead title="AI cost">An estimate from the list prices. Our main models run on free plans, so this is what a paying bank would spend.</PageHead>
       <Loaded query={useCosts()}>{(costs) => <Costs costs={costs} />}</Loaded>
     </>
   );

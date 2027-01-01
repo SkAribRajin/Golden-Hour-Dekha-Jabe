@@ -9,6 +9,9 @@ import { DocumentLibrary } from './documents/library.ts';
 import { RuleCards } from './documents/rule-cards.ts';
 import { NewsDesk } from './events/news-desk.ts';
 import { EventProcessor } from './events/processor.ts';
+import { AccountStore } from './portal/account-store.ts';
+import { portal } from './portal/portal.ts';
+import { site } from './portal/site.ts';
 import { RunContexts } from './runs/run-context.ts';
 import { buildServer } from './server.ts';
 import { CaseStore } from './store/case-store.ts';
@@ -35,6 +38,10 @@ const server = buildServer({
   saveEvent: (event) => events.save(event),
   wake: (run) => processor.wake(run),
 });
+const accounts = new AccountStore(db);
+if (config.admin) await accounts.saveAdmin(config.admin.email, config.admin.password);
+await server.register(portal(db, accounts, config.isOnline), { prefix: '/api' });
+await site(server);
 await server.listen({ port: config.port, host: '0.0.0.0' });
 console.log(`Listening on port ${config.port}, database: ${config.databaseUrl ? 'Postgres' : 'local folder'}`);
 

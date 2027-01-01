@@ -6,6 +6,10 @@ export interface Config {
   databaseUrl: string | null;
   geminiKeys: string[];
   groqKeys: string[];
+  /** The portal's admin. Without both settings nobody can sign in as admin. */
+  admin: { email: string; password: string } | null;
+  /** Online the site uses https, so the session cookie is sent only over https. */
+  isOnline: boolean;
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
@@ -16,6 +20,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     databaseUrl: env.DATABASE_URL || null,
     geminiKeys: numbered(env, 'GEMINI_API_KEY_'),
     groqKeys: numbered(env, 'GROQ_API_KEY_'),
+    admin: env.ADMIN_EMAIL && env.ADMIN_PASSWORD ? { email: env.ADMIN_EMAIL, password: env.ADMIN_PASSWORD } : null,
+    isOnline: env.NODE_ENV === 'production',
   };
 }
 

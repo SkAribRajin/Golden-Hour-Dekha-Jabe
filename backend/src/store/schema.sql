@@ -175,3 +175,42 @@ CREATE TABLE IF NOT EXISTS notices (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   removed_at TIMESTAMPTZ
 );
+
+-- Portal accounts. An officer belongs to one bank. The admin has no bank and is created from the server's settings.
+CREATE TABLE IF NOT EXISTS officers (
+  id            BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  name          TEXT NOT NULL,
+  email         TEXT NOT NULL UNIQUE,
+  password_hash TEXT NOT NULL,
+  role          TEXT NOT NULL CHECK (role IN ('ADMIN', 'OFFICER')),
+  bank          TEXT,
+  status        TEXT NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING', 'ACTIVE', 'REJECTED')),
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+  CHECK ((role = 'ADMIN') = (bank IS NULL))
+);
+
+-- A bank without a row has never used the portal. Suspending closes only the portal. The fraud work goes on.
+CREATE TABLE IF NOT EXISTS bank_access (
+  bank   TEXT PRIMARY KEY,
+  status TEXT NOT NULL CHECK (status IN ('ACTIVE', 'SUSPENDED'))
+);
+
+-- Only a hash of the session token is kept, so a copy of this table can't be used to sign in.
+CREATE TABLE IF NOT EXISTS sessions (
+  token_hash TEXT PRIMARY KEY,
+  officer_id BIGINT NOT NULL REFERENCES officers(id),
+  expires_at TIMESTAMPTZ NOT NULL
+);
+
+-- Who approved, suspended or restored whom, and who changed a notice.
+CREATE TABLE IF NOT EXISTS portal_log (
+  id     BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  actor  TEXT NOT NULL,
+  action TEXT NOT NULL,
+  target TEXT NOT NULL,
+  at     TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+ALTER TABLE notices ADD COLUMN IF NOT EXISTS replaces BIGINT REFERENCES notices(id);
+ALTER TABLE notices ADD COLUMN IF NOT EXISTS written_by TEXT;
+CREATE INDEX IF NOT EXISTS messages_by_case ON messages (case_id);
+CREATE INDEX IF NOT EXISTS freezes_by_case ON freezes (case_id);

@@ -10,7 +10,8 @@ interface ServerParts {
 }
 
 export function buildServer({ cityKey, saveEvent, wake }: ServerParts): FastifyInstance {
-  const server = Fastify({ bodyLimit: 5 * 1024 * 1024 });
+  // One proxy stands in front of us online. Trusting exactly one gives the visitor's real address for rate limits.
+  const server = Fastify({ bodyLimit: 5 * 1024 * 1024, trustProxy: (_address: string, hop: number) => hop === 0 });
 
   server.get('/health', async () => ({ status: 'ok' }));
 

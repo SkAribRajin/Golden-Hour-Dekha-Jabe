@@ -31,6 +31,7 @@ export class TheftCase {
   private facts: Fact[] = [];
   private lastLook = { at: 0, transfersSeen: 0 };
   private readonly watched = new Set<string>();
+  private closing: Promise<void> | null = null;
 
   constructor(work: CaseWork) {
     this.work = work;
@@ -43,11 +44,26 @@ export class TheftCase {
     const keeper = new FreezeKeeper(this.work, payments, this.statement.then((answer) => answer?.id ?? null));
     this.judgement = await this.work.tools.cases.savedJudgement(this.work.target.id);
 
-    for (;;) {
-      // Near the end there is no time to look again. An open case counts for nothing, so closing comes first.
+    // An open case counts for nothing, so near the end an alarm closes it, even if a bank, the database or the AI is slow.
+    const { clock } = this.work.context;
+    let alarm: NodeJS.Timeout | undefined;
+    const lastChance = new Promise<void>((resolve) => { alarm = setTimeout(resolve, clock.realMs(clock.minutesLeft() - LAST_CHANCE_MINUTES)); });
+    const working = this.workUntilDone(payments, keeper);
+    try {
+      await Promise.race([working, lastChance]);
+      await (this.trail && this.judgement ? this.close(payments, keeper) : working);
+    } finally {
+      clearTimeout(alarm);
+      working.catch(() => undefined);
+    }
+  }
+
+  private async workUntilDone(payments: Transfer[], keeper: FreezeKeeper): Promise<void> {
+    while (!this.closing) {
       if (this.trail && this.judgement && this.isLastChance()) return this.close(payments, keeper);
       await keeper.recover();
       await this.look(payments);
+      if (this.closing) return;
       const verdict = this.judgement!.verdict;
       if (verdict === 'NOT_THEFT' && this.judgement!.heardCustomer) {
         await keeper.releaseAll('The records and the answers show that this was not a theft');
@@ -254,7 +270,12 @@ export class TheftCase {
     return minutesLeft <= CLOSE_BEFORE_END_MINUTES && freezes.every((f) => f.kind === 'PERMANENT' && f.status === 'ACTIVE');
   }
 
-  private async close(payments: Transfer[], keeper: FreezeKeeper): Promise<void> {
+  /** The alarm and the normal work can both get here. The case is closed once. */
+  private close(payments: Transfer[], keeper: FreezeKeeper): Promise<void> {
+    return this.closing ??= this.writeAndClose(payments, keeper);
+  }
+
+  private async writeAndClose(payments: Transfer[], keeper: FreezeKeeper): Promise<void> {
     const { tools, message, target } = this.work;
     const judgement = this.judgement!;
     const stolen = payments.reduce((sum, payment) => sum + payment.amount, 0);

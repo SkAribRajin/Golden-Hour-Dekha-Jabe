@@ -100,3 +100,29 @@ test('only an alike case gets a correction', () => {
   assert.equal(whyAlike(base, { ...base, accountType: 'AGENT', moneyLeft: true }), null);
   assert.equal(whyAlike(base, { ...base, request: 'RELEASE_FREEZE' }), null);
 });
+
+test('a case is closed before the run ends, even when the AI never answers again', async () => {
+  const db = await openDatabase(null);
+  const cases = new CaseStore(db);
+  const run = await new EventStore(db, 'http://city').save({ run_id: 'R-2', n: 1, at: START, kind: 'BANK_JOINED', bank: 'NEON', token: 't' });
+  const closedAt: number[] = [];
+  const clock = new CityClock(START, '2027-01-01T23:25:00+06:00', SECONDS_PER_MINUTE);
+  const city = { ...smallCity(), closeCase: async () => { closedAt.push(clock.minutesLeft()); } };
+  let judged = 0;
+  const silentAi = { ask: (question: Parameters<typeof ai.ask>[0]) => (question.task === 'judge theft' && ++judged > 1 ? new Promise(() => {}) : ai.ask(question)) };
+  const rule = { basis: 'NB-M03', kind: 'PERMANENT', proof: ['TRACE'], policeReportAbove: null, approvalAbove: null, maxPerRequest: null, oneRequestPerAccount: false,
+    lastsMinutes: null, confirmPoliceReportAbove: null, nightChannel: null, quotes: ['-'] };
+  const card = { freezeRules: [rule], usualActivity: [], releaseConditions: [], releaseProof: [], releaseBasis: 'NB-M03', usualActivityBasis: null } as unknown as RuleCard;
+  const tools = { cases, corrections: new CorrectionStore(db), freezes: new FreezeStore(db), actions: new ActionRunner(db, city as never), city, ai: silentAi, rules: { forBank: async () => card } } as unknown as Tools;
+  const message = { run_id: 'R-2', n: 2, at: START, kind: 'MESSAGE', id: 'M-1', bank: 'BCB', text: 'help', transfer_ref: 'TX-1', attachments: [], customer: { id: 'C', name: 'Test', accounts: ['BC-1'] } } as never;
+  await cases.addMessage(run.id, message);
+  const caseId = await cases.openCase(run.id, 'REPORT_THEFT', 'theft', ['TX-1']);
+  const reading = { language: 'ENGLISH', request: 'REPORT_THEFT', reportedPayments: ['TX-1'], unsureAbout: [], fromFiles: [] } as never;
+  await cases.saveReading(run.id, 'M-1', reading, caseId);
+
+  await new TheftCase(await CaseWork.open(tools, { run, news: new Signal(), clock }, caseId, message, reading)).run();
+
+  assert.equal(judged, 2, 'the second question is the one without an answer');
+  assert.equal(closedAt.length, 1, 'closed once');
+  assert.ok(closedAt[0]! > 0, 'closed in time');
+});

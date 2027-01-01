@@ -2,6 +2,7 @@ import type { Transfer } from '../city/records.ts';
 import { RunOverError } from '../actions/action-runner.ts';
 import { FreezeKeeper, type FreezeTarget } from '../freezing/freeze-keeper.ts';
 import { BankRecords, type AccountRecord } from '../investigation/bank-records.ts';
+import { findDoubts } from '../investigation/doubts.ts';
 import { collectFacts, type Fact } from '../investigation/facts.ts';
 import { judgeTheft, maySeize } from '../investigation/judge-theft.ts';
 import { followMoney, type MoneyTrail } from '../investigation/money-trail.ts';
@@ -291,7 +292,7 @@ export class TheftCase {
     const readers = await tools.cases.messagesOf(target.id);
     const outcome = judgement.verdict !== 'THEFT' && frozen === 0 ? 'REJECTED' : frozen >= stolen ? 'RECOVERED' : frozen > 0 ? 'PARTIAL' : 'LOST';
     await closeCase(this.work, {
-      outcome, reason: judgement.reason, unsureAbout: judgement.unsureAbout,
+      outcome, reason: judgement.reason, unsureAbout: findDoubts(judgement, this.trail!.holders, this.statementText),
       whatHappened: [
         `Reported payments: ${payments.map((p) => `${p.ref} of ${p.amount} Tk from ${p.from_account} to ${p.to_account}`).join('; ')}. Total ${stolen} Tk`,
         ...(outcome === 'REJECTED' ? ['No money was frozen'] : [

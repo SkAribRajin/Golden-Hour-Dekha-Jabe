@@ -69,7 +69,7 @@ export class CaseDesk {
         const delay = await this.delayBeforeRetry(run, attempt);
         const step: Step = {
           actor: error instanceof AiUnavailableError ? 'AI' : 'CODE', title: 'Something failed', failed: true, reason: (error as Error).message,
-          result: canTryAgain ? 'Trying again' : 'Gave up. A person must look at this message',
+          result: canTryAgain ? 'Trying again' : 'Gave up. A person must look at this message', cityTime: await this.cityTime(run),
         };
         await this.tools.cases.addStep(run.id, message.id, step).catch(() => undefined);
         await new Promise((resolve) => setTimeout(resolve, delay));
@@ -85,13 +85,18 @@ export class CaseDesk {
     return clock ? Math.max(SHORTEST_DELAY_MS, Math.min(delay, clock.realMs(clock.minutesLeft() - LAST_CHANCE_MINUTES))) : delay;
   }
 
+  /** The city's time for a step. Without a connection to the city there is none. */
+  private async cityTime(run: Run): Promise<string | undefined> {
+    return (await this.contexts.for(run).catch(() => null))?.clock.now().toISOString();
+  }
+
   private async hasTimeLeft(run: Run, attempt: number): Promise<boolean> {
     const context = await this.contexts.for(run).catch(() => null);
     return context ? context.clock.minutesLeft() > 0 : attempt < TRIES_WITHOUT_CLOCK;
   }
 
   private async stopBecauseRunEnded(run: Run, message: CustomerMessage): Promise<void> {
-    await this.tools.cases.addStep(run.id, message.id, { actor: 'CODE', title: 'The run ended before this was finished', result: 'Nothing more can be done', failed: true });
+    await this.tools.cases.addStep(run.id, message.id, { actor: 'CODE', title: 'The run ended before this was finished', result: 'Nothing more can be done', failed: true, cityTime: await this.cityTime(run) });
     await this.tools.cases.finishMessage(run.id, message.id, 'FAILED');
   }
 

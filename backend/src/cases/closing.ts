@@ -27,6 +27,7 @@ To the customer:
 - Write in the given language: BANGLA in Bangla script, BANGLISH in Bangla words with English letters, ENGLISH in English.
 - Say what was done, what was not possible, and what they can do next. Be honest when money could not be saved.
 - Never name other people or other people's accounts. A freeze is not a refund, so never promise that or when the money comes back.
+- Doubts about other people's accounts, and how sure we are about them, are for the bank only.
 - Never accuse the customer of lying. Say what the records show.
 - RELEASE_REFUSED: say that the records do not support the request, and that they can bring proof of where the money came from to
   their bank. Never mention a theft report, a victim or an investigation, and do not promise that the money will come back.

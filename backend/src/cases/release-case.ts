@@ -91,7 +91,7 @@ async function investigate(work: CaseWork, frozen: FrozenMoney): Promise<void> {
   await closeCase(work, {
     // Whoever gets here owns the account or passed the identity check.
     ownAccounts: [...base.ownAccounts, account.account_id], evidence, outcome: refusal ? 'RELEASE_REFUSED' : 'RELEASED', mayShareDetails: true,
-    reason: decision.reason, unsureAbout: decision.unsureAbout,
+    reason: decision.reason, unsureAbout: [...decision.unsureAbout, ...(story?.text ? [] : ['The customer did not say where the money came from'])],
     whatHappened: [
       `Freeze ${freeze.freeze_id} of ${freeze.amount} Tk in ${account.account_id} at ${bankName(account.bank)}`,
       refusal ? `The freeze stays: ${refusal}` : 'The freeze was lifted and the money can be used again',

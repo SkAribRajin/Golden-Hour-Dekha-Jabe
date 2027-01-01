@@ -3,6 +3,8 @@ import { bankName } from '../banks.ts';
 import type { AccountTransfer, Freeze, FreezeResult } from '../city/records.ts';
 import { BankRecords, type AccountRecord } from '../investigation/bank-records.ts';
 import { collectReleaseFacts, type Fact } from '../investigation/facts.ts';
+import { adviceProblems, withAdvice, type Advice, type UsedAdvice } from '../investigation/officer-advice.ts';
+import { describeSituation } from '../investigation/situation.ts';
 import { closeCase } from './closing.ts';
 import type { CaseWork } from './case-work.ts';
 import { mayActFor } from './identity-check.ts';
@@ -56,7 +58,11 @@ export async function handleRelease(work: CaseWork, frozen: FrozenMoney): Promis
     ...(await reportsAbout(work, account.account_id)),
   ];
   const facts = collectReleaseFacts(record, payments, context.clock.now(), background);
-  const decision = await decide(work, facts, story?.text ?? null);
+  const situation = describeSituation('RELEASE_FREEZE', record, payments.map((payment) => payment.ref), false);
+  const advice = await tools.corrections.adviceFor(work.target.id, situation);
+  const { usedAdvice, ...decision } = await decide(work, facts, story?.text ?? null, advice);
+  await work.recordAdvice(advice, usedAdvice);
+  await tools.cases.saveReleaseDecision(work.target.id, facts, decision);
   await work.step({
     actor: 'AI', title: `Decision: ${decision.decision}`, reason: decision.reason, documents: [card.releaseBasis],
     result: decision.unsureAbout.length ? `Unsure: ${decision.unsureAbout.join('; ')}` : 'Clear from the records',
@@ -107,12 +113,13 @@ async function reportsAbout(work: CaseWork, accountId: string): Promise<Omit<Fac
   }));
 }
 
-function decide(work: CaseWork, facts: Fact[], story: string | null): Promise<Decision> {
+function decide(work: CaseWork, facts: Fact[], story: string | null, advice: Advice[]): Promise<Decision & { usedAdvice?: UsedAdvice }> {
+  const question = withAdvice(decisionSchema, INSTRUCTIONS, advice);
   const ids = new Set(facts.map((fact) => fact.id));
   return work.tools.ai.ask({
-    task: 'judge release', care: 'careful', system: INSTRUCTIONS, answer: decisionSchema,
-    input: { customerWrote: work.message.text, saysMoneyCameFrom: story ?? 'no answer', facts },
-    findProblems: (decision) => decision.facts.filter((id) => !ids.has(id)).map((id) => `Fact ${id} does not exist`),
+    task: 'judge release', care: 'careful', system: question.system, answer: question.answer,
+    input: { customerWrote: work.message.text, saysMoneyCameFrom: story ?? 'no answer', facts, ...question.input },
+    findProblems: (decision) => [...decision.facts.filter((id) => !ids.has(id)).map((id) => `Fact ${id} does not exist`), ...adviceProblems(decision.usedAdvice, advice)],
     runId: work.runId, messageId: work.message.id,
   });
 }

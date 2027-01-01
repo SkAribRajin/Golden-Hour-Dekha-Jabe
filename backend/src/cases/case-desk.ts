@@ -14,8 +14,10 @@ import { findFreeze, handleRelease } from './release-case.ts';
 import { shortReply } from './short-replies.ts';
 import { TheftCase } from './theft-case.ts';
 
-const MAX_TRIES = 5;
+/** Used when we can't even read the run's clock. Otherwise we try until the run ends, because an outage can pass. */
+const TRIES_WITHOUT_CLOCK = 5;
 const RETRY_DELAY_MS = 4_000;
+const LONGEST_DELAY_MS = 20_000;
 
 /** Takes each customer message from "received" to "finished". Messages are worked on side by side. */
 export class CaseDesk {
@@ -52,7 +54,7 @@ export class CaseDesk {
 
   private async workWithRetries(run: Run, saved: SavedMessage): Promise<void> {
     const { message } = saved;
-    for (let attempt = 1; attempt <= MAX_TRIES; attempt++) {
+    for (let attempt = 1, canTryAgain = true; canTryAgain; attempt++) {
       try {
         await this.work(await this.contexts.for(run), saved);
         await this.tools.cases.finishMessage(run.id, message.id, 'DONE');
@@ -60,15 +62,21 @@ export class CaseDesk {
       } catch (error) {
         if (error instanceof RunOverError) return this.stopBecauseRunEnded(run, message).catch(() => undefined);
         console.error(`Run ${run.cityRunId}, ${message.id}: try ${attempt} failed: ${(error as Error).message}`);
+        canTryAgain = await this.hasTimeLeft(run, attempt);
         const step: Step = {
           actor: error instanceof AiUnavailableError ? 'AI' : 'CODE', title: 'Something failed', failed: true, reason: (error as Error).message,
-          result: attempt < MAX_TRIES ? 'Trying again' : 'Gave up. A person must look at this message',
+          result: canTryAgain ? 'Trying again' : 'Gave up. A person must look at this message',
         };
         await this.tools.cases.addStep(run.id, message.id, step).catch(() => undefined);
-        await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS * attempt));
+        await new Promise((resolve) => setTimeout(resolve, Math.min(RETRY_DELAY_MS * attempt, LONGEST_DELAY_MS)));
       }
     }
     await this.tools.cases.finishMessage(run.id, message.id, 'FAILED').catch(() => undefined);
+  }
+
+  private async hasTimeLeft(run: Run, attempt: number): Promise<boolean> {
+    const context = await this.contexts.for(run).catch(() => null);
+    return context ? context.clock.minutesLeft() > 0 : attempt < TRIES_WITHOUT_CLOCK;
   }
 
   private async stopBecauseRunEnded(run: Run, message: CustomerMessage): Promise<void> {

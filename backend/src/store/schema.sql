@@ -214,3 +214,17 @@ ALTER TABLE notices ADD COLUMN IF NOT EXISTS replaces BIGINT REFERENCES notices(
 ALTER TABLE notices ADD COLUMN IF NOT EXISTS written_by TEXT;
 CREATE INDEX IF NOT EXISTS messages_by_case ON messages (case_id);
 CREATE INDEX IF NOT EXISTS freezes_by_case ON freezes (case_id);
+
+-- An officer says that a decision was wrong, and why. Later cases in a similar situation get it as advice.
+ALTER TABLE cases ADD COLUMN IF NOT EXISTS situation JSONB;
+CREATE TABLE IF NOT EXISTS corrections (
+  id         BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  case_id    BIGINT NOT NULL REFERENCES cases(id),
+  bank       TEXT NOT NULL,
+  written_by TEXT NOT NULL,
+  was        TEXT NOT NULL,
+  should_be  TEXT NOT NULL,
+  why        TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  removed_at TIMESTAMPTZ
+);

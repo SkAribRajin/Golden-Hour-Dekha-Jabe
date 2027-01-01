@@ -6,6 +6,7 @@ import { findAttention, type AttentionInput } from '../src/portal/attention.ts';
 import { portal } from '../src/portal/portal.ts';
 import type { CaseView, CostView } from '../src/portal/shapes.ts';
 import { CaseStore } from '../src/store/case-store.ts';
+import { CorrectionStore } from '../src/store/correction-store.ts';
 import { openDatabase } from '../src/store/database.ts';
 import { EventStore } from '../src/store/event-store.ts';
 import { FreezeStore } from '../src/store/freeze-store.ts';
@@ -22,7 +23,7 @@ async function setUp() {
   const server = Fastify();
   const routes: { method: string; url: string }[] = [];
   server.addHook('onRoute', ({ method, url }) => void routes.push(...[method].flat().filter((m) => m !== 'HEAD').map((m) => ({ method: m, url }))));
-  await server.register(portal(db, accounts, false), { prefix: '/api' });
+  await server.register(portal(db, accounts, new CorrectionStore(db), false), { prefix: '/api' });
 
   const run = await new EventStore(db, 'http://city').save({ run_id: 'R-1', n: 1, at: AT, kind: 'BANK_JOINED', bank: 'BCB', token: TOKEN });
   const store = new CaseStore(db);
@@ -129,6 +130,19 @@ test('notices reach the AI at once, and one bank can not touch another bank\'s',
   await call('POST', `/api/bank/notices/${id + 1}/remove`, bcb);
   assert.deepEqual(await texts(), []);
   assert.equal((await call('GET', '/api/bank/notices', bcb)).json().length, 2, 'the history stays');
+});
+
+test('an involved officer can correct a decision, without leaking names, and others can not', async () => {
+  const { call, officer, caseId } = await setUp();
+  const [bcb, sky] = [await officer('BCB'), await officer('SKY')];
+  const send = (cookie: string, shouldBe: string) => call('POST', `/api/bank/cases/${caseId}/corrections`, cookie, { shouldBe, why: 'Karima Sultana paid NB-3333 for a phone she bought' });
+  assert.equal((await send(sky, 'NOT_THEFT')).status, 404);
+  assert.equal((await send(bcb, 'THEFT')).status, 404, 'the system already said so');
+  assert.equal((await send(bcb, 'RELEASE')).status, 404, 'not a decision of a theft case');
+  assert.equal((await send(bcb, 'NOT_THEFT')).status, 200);
+  const page = (await call('GET', `/api/bank/cases/${caseId}`, await officer('NEON'))).json() as CaseView;
+  assert.equal(page.corrections[0]!.writtenBy, null);
+  assert.ok(!/Karima|Sultana|NB-3333/.test(page.corrections[0]!.why), page.corrections[0]!.why);
 });
 
 test('the costs add up to the total', async () => {

@@ -38,7 +38,7 @@ export function toCaseRow(record: CaseRecord, viewer: Viewer, cityNow: Date | nu
 }
 
 /** The whole case page. Everything passes through Visibility before it leaves the server. */
-export function toCaseView(record: CaseRecord, steps: StepRecord[], linked: CaseRecord[], viewer: Viewer, cityNow: Date | null): CaseView {
+export function toCaseView(record: CaseRecord, steps: StepRecord[], linked: CaseRecord[], viewer: Viewer, cityNow: Date | null): Omit<CaseView, 'corrections'> {
   const see = visibilityOf(record, viewer);
   const ownMessages = record.messages.filter((message) => see.isOwnBank(message.bank));
   const facts = record.facts.filter((fact) => see.isOwnAccount(fact.about));

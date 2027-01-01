@@ -3,6 +3,7 @@ import type { AiClient } from '../ai/ai-client.ts';
 import type { CustomerMessage } from '../city/types.ts';
 import type { Fact } from './facts.ts';
 import type { MoneyTrail } from './money-trail.ts';
+import { adviceProblems, withAdvice, type Advice, type UsedAdvice } from './officer-advice.ts';
 import type { Reading } from './read-message.ts';
 
 const judgementSchema = z.object({
@@ -41,21 +42,22 @@ moves on. A quarrel over goods, a late delivery or a payment the customer now re
 /** AI job 2: weigh the facts. This decides who gets frozen, so code checks every fact it cites. */
 export async function judgeTheft(
   ai: AiClient, runId: number, message: CustomerMessage, reading: Reading, trail: MoneyTrail, facts: Fact[],
-  statement: string | null,
-): Promise<Judgement> {
+  statement: string | null, advice: Advice[] = [],
+): Promise<Judgement & { usedAdvice?: UsedAdvice }> {
   const factIds = new Set(facts.map((fact) => fact.id));
   const accountIds = trail.holders.map((holder) => holder.accountId);
+  const question = withAdvice(judgementSchema, INSTRUCTIONS, advice);
   const judgement = await ai.ask({
     task: 'judge theft',
     care: 'careful',
-    system: INSTRUCTIONS,
+    system: question.system,
     input: {
       customerWrote: message.text, sentAt: message.at, writer: message.customer.name, writerOwns: message.customer.accounts,
       claim: { summary: reading.summary, method: reading.method, amount: reading.claimedAmount, files: reading.fromFiles },
-      moneyTrail: trail.movements, customerAnsweredLater: statement ?? 'not answered yet', accountsToJudge: accountIds, facts,
+      moneyTrail: trail.movements, customerAnsweredLater: statement ?? 'not answered yet', accountsToJudge: accountIds, facts, ...question.input,
     },
-    answer: judgementSchema,
-    findProblems: (judgement) => findProblems(judgement, factIds, accountIds),
+    answer: question.answer,
+    findProblems: (judgement) => [...findProblems(judgement, factIds, accountIds), ...adviceProblems(judgement.usedAdvice, advice)],
     runId,
     messageId: message.id,
   });

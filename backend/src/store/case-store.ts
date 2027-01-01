@@ -165,6 +165,13 @@ export class CaseStore {
       [caseId, JSON.stringify(redactPhones(judgement)), JSON.stringify(redactPhones(judgement.unsureAbout))]);
   }
 
+  /** A release has no accounts to judge, but its decision and facts are kept in the same place. */
+  async saveReleaseDecision(caseId: number, facts: Fact[], decision: { decision: string; reason: string; facts: string[]; unsureAbout: string[] }): Promise<void> {
+    const judgement = { verdict: decision.decision, reason: decision.reason, facts: decision.facts, unsureAbout: decision.unsureAbout, accounts: [], heardCustomer: true };
+    await this.db.query('UPDATE cases SET facts = $2, judgement = $3, unsure = $4 WHERE id = $1',
+      [caseId, JSON.stringify(facts), JSON.stringify(redactPhones(judgement)), JSON.stringify(redactPhones(decision.unsureAbout))]);
+  }
+
   async hasStep(runId: number, messageId: string, title: string): Promise<boolean> {
     return (await this.db.query('SELECT 1 FROM steps WHERE run_id = $1 AND message_id = $2 AND title = $3 LIMIT 1', [runId, messageId, title])).length > 0;
   }

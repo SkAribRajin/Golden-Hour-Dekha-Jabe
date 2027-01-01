@@ -3,6 +3,7 @@ import rateLimit from '@fastify/rate-limit';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { BANK_NAMES, type BankId } from '../banks.ts';
+import type { CorrectionStore } from '../store/correction-store.ts';
 import type { Database } from '../store/database.ts';
 import { accountRoutes } from './account-routes.ts';
 import { AccountStore } from './account-store.ts';
@@ -20,11 +21,14 @@ const docParam = z.object({ docId: z.string().max(40) });
 const bankParam = z.object({ bank: z.enum(Object.keys(BANK_NAMES) as [BankId, ...BankId[]]) });
 const noticeBody = z.object({ text: z.string().trim().min(3, 'Write the notice first').max(500, 'Use at most 500 characters') });
 const officerBody = z.object({ status: z.enum(['ACTIVE', 'REJECTED']) });
+const correctionBody = z.object({
+  shouldBe: z.enum(['THEFT', 'NOT_THEFT', 'RELEASE', 'KEEP']), why: z.string().trim().min(10, 'Say why in at least 10 characters').max(400, 'Use at most 400 characters'),
+});
 const accessBody = z.object({ status: z.enum(['ACTIVE', 'SUSPENDED']) });
 
 /** Everything under /api: sign-in for all, one group for the admin and one for bank officers. */
-export function portal(db: Database, accounts: AccountStore, secureCookies: boolean) {
-  const cases = new CaseService(new CaseRecords(db));
+export function portal(db: Database, accounts: AccountStore, corrections: CorrectionStore, secureCookies: boolean) {
+  const cases = new CaseService(new CaseRecords(db), corrections);
   const library = new LibraryService(db);
   const admin = new AdminService(db, cases, accounts);
 
@@ -70,6 +74,11 @@ export function portal(db: Database, accounts: AccountStore, secureCookies: bool
     group.addHook('onRequest', only('OFFICER'));
     const bankOf = (request: FastifyRequest) => request.person!.bank;
     shared(group, (request) => ({ bank: bankOf(request) }));
+    group.post('/cases/:id/corrections', async (request, reply) => {
+      const { shouldBe, why } = correctionBody.parse(request.body);
+      return done(reply, await cases.correct(request.person!, idParam.parse(request.params).id, shouldBe, why));
+    });
+    group.post('/corrections/:id/remove', async (request, reply) => done(reply, await corrections.remove(idParam.parse(request.params).id, bankOf(request))));
     group.get('/notices', (request) => library.notices(bankOf(request)));
     group.post('/notices', async (request) => {
       await library.addNotice(bankOf(request), noticeBody.parse(request.body).text, request.person!.name);

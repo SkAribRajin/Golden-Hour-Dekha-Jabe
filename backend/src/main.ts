@@ -15,6 +15,7 @@ import { site } from './portal/site.ts';
 import { RunContexts } from './runs/run-context.ts';
 import { buildServer } from './server.ts';
 import { CaseStore } from './store/case-store.ts';
+import { CorrectionStore } from './store/correction-store.ts';
 import { openDatabase } from './store/database.ts';
 import { EventStore } from './store/event-store.ts';
 import { FreezeStore } from './store/freeze-store.ts';
@@ -26,11 +27,12 @@ const ai = new AiClient(db, new ModelPool({ gemini: config.geminiKeys, groq: con
 const events = new EventStore(db, config.cityUrl);
 const cases = new CaseStore(db);
 const freezes = new FreezeStore(db);
+const corrections = new CorrectionStore(db);
 const actions = new ActionRunner(db, city);
 const library = new DocumentLibrary(db, city, ai);
 const rules = new RuleCards(db, library, ai);
 const contexts = new RunContexts(city, events);
-const desk = new CaseDesk({ cases, freezes, actions, city, ai, library, rules }, contexts);
+const desk = new CaseDesk({ corrections, cases, freezes, actions, city, ai, library, rules }, contexts);
 const processor = new EventProcessor(events, city, desk, new NewsDesk({ actions, cases, freezes, library, rules, contexts }));
 
 const server = buildServer({
@@ -40,7 +42,7 @@ const server = buildServer({
 });
 const accounts = new AccountStore(db);
 if (config.admin) await accounts.saveAdmin(config.admin.email, config.admin.password);
-await server.register(portal(db, accounts, config.isOnline), { prefix: '/api' });
+await server.register(portal(db, accounts, corrections, config.isOnline), { prefix: '/api' });
 await site(server);
 await server.listen({ port: config.port, host: '0.0.0.0' });
 console.log(`Listening on port ${config.port}, database: ${config.databaseUrl ? 'Postgres' : 'local folder'}`);

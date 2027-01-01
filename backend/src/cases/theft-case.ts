@@ -5,7 +5,9 @@ import { BankRecords, type AccountRecord } from '../investigation/bank-records.t
 import { collectFacts, type Fact } from '../investigation/facts.ts';
 import { judgeTheft } from '../investigation/judge-theft.ts';
 import { followMoney, type MoneyTrail } from '../investigation/money-trail.ts';
+import type { Advice } from '../investigation/officer-advice.ts';
 import { readMessage } from '../investigation/read-message.ts';
+import { describeSituation } from '../investigation/situation.ts';
 import type { SavedJudgement } from '../store/case-store.ts';
 import type { SavedFreeze } from '../store/freeze-store.ts';
 import { closeCase } from './closing.ts';
@@ -181,7 +183,9 @@ export class TheftCase {
     const heardCustomer = this.heardCustomer;
     const statement = heardCustomer ? this.statementText ?? 'The customer gave no answer' : null;
     const before = this.judgement;
-    const judgement = await judgeTheft(tools.ai, runId, message, reading, this.trail!, this.facts, statement);
+    const advice = await this.adviceFromOfficers();
+    const { usedAdvice, ...judgement } = await judgeTheft(tools.ai, runId, message, reading, this.trail!, this.facts, statement, advice);
+    await this.work.recordAdvice(advice, usedAdvice);
     this.judgement = { ...judgement, heardCustomer };
     await tools.cases.saveJudgement(target.id, this.judgement);
     await this.work.step({
@@ -190,6 +194,14 @@ export class TheftCase {
       result: judgement.accounts.map((a) => `${a.accountId}: ${a.role} (${a.confidence}% sure)`).join('; ')
         + (judgement.unsureAbout.length ? `. Unsure: ${judgement.unsureAbout.join('; ')}` : ''),
     });
+  }
+
+  /** Corrections that officers wrote about similar cases. The first account the money reached decides what is similar. */
+  private async adviceFromOfficers(): Promise<Advice[]> {
+    const receiver = this.trail!.holders[0];
+    if (!receiver) return [];
+    const situation = describeSituation('REPORT_THEFT', receiver.record, receiver.arrivals.map((arrival) => arrival.ref), receiver.departures.length > 0);
+    return this.work.tools.corrections.adviceFor(this.work.target.id, situation);
   }
 
   /** Stolen money that is still in an account we are sure about, and that we have not frozen yet. */

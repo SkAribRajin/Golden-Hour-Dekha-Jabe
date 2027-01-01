@@ -117,7 +117,7 @@ export interface MessageView { id: string; at: string; bank: string; customer: s
 export interface CaseView extends CaseRow {
   /** What the AI understood. Only for the bank the customer wrote through. */
   summary: string | null;
-  verdict: 'THEFT' | 'NOT_THEFT' | 'UNSURE' | null;
+  verdict: 'THEFT' | 'NOT_THEFT' | 'RELEASE' | 'KEEP' | 'UNSURE' | null;
   reason: string | null;
   unsure: string[];
   facts: { id: string; about: string; text: string }[];
@@ -132,8 +132,12 @@ export interface CaseView extends CaseRow {
   otherMessageBanks: string[];
   reportToBank: string | null;
   linked: { id: number | null; text: string }[];
+  corrections: CorrectionView[];
   golden: { theftAt: string | null; reportedAt: string | null; firstFreezeAt: string | null; cashAt: string | null };
 }
+
+/** `writtenBy` is shown only to the officer's own bank and the admin. */
+export interface CorrectionView { id: number; bank: string; writtenBy: string | null; was: string; shouldBe: string; why: string; at: string }
 
 export interface NoticeView { id: number; text: string; writtenBy: string | null; at: string; removedAt: string | null; replaces: number | null }
 export interface DocumentView { id: string; issuer: string; title: string; issued: string; effective: string; state: 'IN_FORCE' | 'NOT_YET' | 'REPLACED' | 'WITHDRAWN'; note: string | null }

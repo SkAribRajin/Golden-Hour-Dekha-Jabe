@@ -1,3 +1,6 @@
+import { bankName } from '../banks.ts';
+import type { Advice, UsedAdvice } from '../investigation/officer-advice.ts';
+import type { CorrectionStore } from '../store/correction-store.ts';
 import type { ActionRunner, CaseRef, Trouble } from '../actions/action-runner.ts';
 import type { AiClient } from '../ai/ai-client.ts';
 import type { CityClient } from '../city/client.ts';
@@ -11,6 +14,7 @@ import type { CaseStore, Step } from '../store/case-store.ts';
 import type { FreezeStore } from '../store/freeze-store.ts';
 
 export interface Tools {
+  corrections: CorrectionStore;
   cases: CaseStore;
   freezes: FreezeStore;
   actions: ActionRunner;
@@ -54,6 +58,19 @@ export class CaseWork {
   step(step: Step): Promise<void> {
     console.log(`Run ${this.context.run.cityRunId}, case ${this.target.id}: [${step.actor}] ${step.title}`);
     return this.tools.cases.addStep(this.runId, this.message.id, { cityTime: this.context.clock.now().toISOString(), ...step });
+  }
+
+  /** Shows which officer corrections were weighed, once for each. */
+  async recordAdvice(advice: Advice[], used: UsedAdvice = []): Promise<void> {
+    for (const { id, bank, alike, officerSays, why } of advice) {
+      const answer = used.find((item) => item.id === id);
+      const title = answer?.changedTheDecision ? `Used officer correction ${id}` : `Weighed officer correction ${id}`;
+      if (!answer || (await this.tools.cases.hasStep(this.runId, this.message.id, title))) continue;
+      await this.step({
+        actor: 'AI', title, result: answer.how, evidence: [id],
+        reason: `An officer of ${bankName(bank)} said about a similar case: it should be ${officerSays}, because "${why}". Similar: ${alike}`,
+      });
+    }
   }
 
   act<T extends ActionResult>(name: string, body: ActionBody): Promise<T> {

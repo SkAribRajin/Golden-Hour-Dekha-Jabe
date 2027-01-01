@@ -32,13 +32,17 @@ export interface MoneyTrail {
   cashedOut: number;
 }
 
-/** Follows stolen transfers from account to account, using only transfers that have already happened. */
-export async function followMoney(stolen: Transfer[], records: BankRecords): Promise<MoneyTrail> {
+/**
+ * Follows stolen transfers from account to account, using only transfers that have already happened.
+ * `frozen` is the stolen money we hold in each account. It can't have left, so later payments were made with other money.
+ */
+export async function followMoney(stolen: Transfer[], records: BankRecords, frozen = new Map<string, number>()): Promise<MoneyTrail> {
   const queue: Movement[] = stolen.map((transfer) => ({
     ref: transfer.ref, from: transfer.from_account, to: transfer.to_account, at: transfer.at, amount: transfer.amount,
   }));
   const trail: MoneyTrail = { movements: [], holders: [], cashedOut: 0 };
   const counted = new Map<string, number>();
+  const held = new Map(frozen);
 
   while (queue.length > 0) {
     queue.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
@@ -52,7 +56,7 @@ export async function followMoney(stolen: Transfer[], records: BankRecords): Pro
     if (!holder) continue;
     holder.received += arrival.amount;
     holder.arrivals.push(arrival);
-    queue.push(...(await departuresAfter(arrival, holder, counted, records)));
+    queue.push(...(await departuresAfter(arrival, holder, { counted, held }, records)));
   }
   for (const holder of trail.holders) capByBalance(holder);
   return trail;
@@ -70,10 +74,12 @@ async function findHolder(trail: MoneyTrail, accountId: string, records: BankRec
 
 /** Matches later payments out of the account to this arrival, oldest first, until all of it is explained. */
 async function departuresAfter(
-  arrival: Movement, holder: Holder, counted: Map<string, number>, records: BankRecords,
+  arrival: Movement, holder: Holder, { counted, held }: { counted: Map<string, number>; held: Map<string, number> }, records: BankRecords,
 ): Promise<Movement[]> {
   const departures: Movement[] = [];
-  let remaining = arrival.amount;
+  const stays = Math.min(held.get(holder.accountId) ?? 0, arrival.amount);
+  held.set(holder.accountId, (held.get(holder.accountId) ?? 0) - stays);
+  let remaining = arrival.amount - stays;
   const later = holder.record.transfers
     .filter((transfer) => transfer.dir === 'OUT' && Date.parse(transfer.at) >= Date.parse(arrival.at))
     .filter((transfer) => transfer.amount >= arrival.amount * SMALL_SHARE)
@@ -86,7 +92,7 @@ async function departuresAfter(
     remaining -= amount;
     departures.push({ ref: transfer.ref, from: holder.accountId, to: await otherSide(transfer, records), at: transfer.at, amount });
   }
-  holder.stillThere += remaining;
+  holder.stillThere += stays + remaining;
   holder.departures.push(...departures);
   return departures;
 }

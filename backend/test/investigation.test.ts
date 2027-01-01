@@ -43,6 +43,13 @@ test('two thefts into one account share a single later payment without counting 
   assert.equal(trail.holders[0]?.stillThere, 10_000);
 });
 
+test('frozen money has not left, so later payments were made with other money', async () => {
+  const trail = await followMoney([transfer('T1', 0, 18_000, 'V', 'A')], bank({
+    A: { balance: 20_000, transfers: [out('T2', 9, 5_000, 'CASH')] },
+  }), new Map([['A', 18_000]]));
+  assert.deepEqual([trail.cashedOut, trail.holders[0]?.stillThere], [0, 18_000]);
+});
+
 test('a model that hits its limit rests, and the next key or model takes over', () => {
   const pool = new ModelPool({ gemini: ['a', 'b'], groq: ['g'] });
   const first = pool.next('quick', false, 0)!;

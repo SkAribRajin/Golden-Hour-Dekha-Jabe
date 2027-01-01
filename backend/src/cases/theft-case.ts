@@ -7,6 +7,7 @@ import { judgeTheft } from '../investigation/judge-theft.ts';
 import { followMoney, type MoneyTrail } from '../investigation/money-trail.ts';
 import { readMessage } from '../investigation/read-message.ts';
 import type { SavedJudgement } from '../store/case-store.ts';
+import type { SavedFreeze } from '../store/freeze-store.ts';
 import { closeCase } from './closing.ts';
 import type { CaseWork } from './case-work.ts';
 import { shortReply } from './short-replies.ts';
@@ -44,6 +45,8 @@ export class TheftCase {
     this.judgement = await this.work.tools.cases.savedJudgement(this.work.target.id);
 
     for (;;) {
+      // Near the end there is no time to look again. An open case counts for nothing, so closing comes first.
+      if (this.trail && this.judgement && this.isLastChance()) return this.close(payments, keeper);
       await this.look(payments);
       const verdict = this.judgement!.verdict;
       if (verdict === 'NOT_THEFT' && this.judgement!.heardCustomer) {
@@ -115,7 +118,11 @@ export class TheftCase {
     const { tools, context, target } = this.work;
     const records = new BankRecords(tools.city, context.run.cityRunId);
     const before = this.trail?.movements.map((movement) => movement.ref).join();
-    const trail = await followMoney(payments, records);
+    const frozen = new Map<string, number>();
+    for (const freeze of await tools.freezes.ofCase(target.id)) {
+      if (isHolding(freeze)) frozen.set(freeze.accountId, (frozen.get(freeze.accountId) ?? 0) + freeze.amount);
+    }
+    const trail = await followMoney(payments, records, frozen);
     const senders = new Map<string, AccountRecord>();
     for (const id of new Set(payments.map((payment) => payment.from_account))) {
       const record = await records.account(id);
@@ -187,9 +194,11 @@ export class TheftCase {
 
   /** Stolen money that is still in an account we are sure about, and that we have not frozen yet. */
   private async targets(): Promise<FreezeTarget[]> {
-    const freezes = (await this.work.tools.freezes.ofCase(this.work.target.id)).filter((f) => f.status === 'ACTIVE' || f.status === 'UNDER_REVIEW');
-    const released = new Set((await this.work.tools.freezes.ofCase(this.work.target.id)).filter((f) => f.status === 'RELEASED').map((f) => f.accountId));
-    const ours = new Set(freezes.map((freeze) => freeze.freezeId));
+    const all = await this.work.tools.freezes.ofCase(this.work.target.id);
+    const freezes = all.filter(isHolding);
+    const released = new Set(all.filter((f) => f.status === 'RELEASED').map((f) => f.accountId));
+    // The account may have been read while a freeze of ours was still active, so ended ones count as ours too.
+    const ours = new Set(all.map((freeze) => freeze.freezeId));
     return this.trail!.holders.flatMap((holder) => {
       const role = this.judgement!.accounts.find((account) => account.accountId === holder.accountId);
       if (role?.role !== 'HOLDS_STOLEN_MONEY' || role.confidence < SURE_ENOUGH || released.has(holder.accountId)) return [];
@@ -215,11 +224,15 @@ export class TheftCase {
     await this.work.step({ actor: 'CODE', title: 'Told the caller that money is held', result: text });
   }
 
+  private isLastChance(): boolean {
+    return this.work.context.clock.minutesLeft() <= LAST_CHANCE_MINUTES;
+  }
+
   private async isFinished(keeper: FreezeKeeper): Promise<boolean> {
     const minutesLeft = this.work.context.clock.minutesLeft();
-    if (minutesLeft <= LAST_CHANCE_MINUTES) return true;
+    if (this.isLastChance()) return true;
     if (!this.judgement!.heardCustomer || keeper.isBusy()) return false;
-    const freezes = (await this.work.tools.freezes.ofCase(this.work.target.id)).filter((f) => f.status === 'ACTIVE' || f.status === 'UNDER_REVIEW');
+    const freezes = (await this.work.tools.freezes.ofCase(this.work.target.id)).filter(isHolding);
     if (freezes.length === 0) return true;
     return minutesLeft <= CLOSE_BEFORE_END_MINUTES && freezes.every((f) => f.kind === 'PERMANENT' && f.status === 'ACTIVE');
   }
@@ -260,6 +273,10 @@ export class TheftCase {
       mayShareDetails: !this.work.reading.forSomeoneElse,
     });
   }
+}
+
+function isHolding(freeze: SavedFreeze): boolean {
+  return freeze.status === 'ACTIVE' || freeze.status === 'UNDER_REVIEW';
 }
 
 /** The balance that no one else's freeze already holds. */

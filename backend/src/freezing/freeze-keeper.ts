@@ -10,8 +10,11 @@ import { planFreeze, type FreezePlan } from './plan-freeze.ts';
 
 const MAX_REQUESTS_PER_ACCOUNT = 6;
 const MAX_ERRORS = 3;
-/** Renewing takes about 6 city minutes, so it starts well before the end. */
-const RENEW_BEFORE_MINUTES = 11;
+const DEFAULT_TEMPORARY_MINUTES = 30;
+/** A bank can end a temporary freeze earlier than its document says, and renewing takes about 6 minutes. So we renew early. */
+const RENEW_AFTER_SHARE = 1 / 4;
+/** With less time than this, a renewed freeze could not be confirmed before the run ends. */
+const MINUTES_TO_RENEW_AND_CONFIRM = 9;
 
 export interface FreezeTarget {
   holder: Holder;
@@ -197,7 +200,7 @@ export class FreezeKeeper {
     const record = await tools.city.readFreeze(context.run.cityRunId, freezeId);
     const bank = (await tools.city.readAccount(context.run.cityRunId, accountId)).bank;
     const card = await tools.rules.forBank(bank, runId, context.clock.now());
-    const minutes = card.freezeRules.find((rule) => rule.basis === basis && rule.kind === 'TEMPORARY')?.lastsMinutes ?? 30;
+    const minutes = card.freezeRules.find((rule) => rule.basis === basis && rule.kind === 'TEMPORARY')?.lastsMinutes ?? DEFAULT_TEMPORARY_MINUTES;
     const freeze: SavedFreeze = {
       freezeId, accountId, bank, amount: record.amount, kind: record.kind, status: record.status === 'UNDER_REVIEW' ? 'UNDER_REVIEW' : 'ACTIVE', basis,
       trace: evidence.filter((id) => id.startsWith('TX-')),
@@ -216,9 +219,10 @@ export class FreezeKeeper {
     if (needsReport) this.startPoliceReport();
     if (!needsReport || this.policeFileId) return this.confirm(freeze, freeze.basis);
 
-    const minutesLeft = freeze.expiresAt ? context.clock.minutesUntil(freeze.expiresAt) : Infinity;
-    if (minutesLeft < RENEW_BEFORE_MINUTES && context.clock.minutesLeft() > RENEW_BEFORE_MINUTES) return this.renew(freeze);
-    await context.news.wait(context.clock.realMs(Math.max(1, Math.min(5, minutesLeft - RENEW_BEFORE_MINUTES))));
+    const lasts = rule?.lastsMinutes ?? DEFAULT_TEMPORARY_MINUTES;
+    const minutesToRenewal = (freeze.expiresAt ? context.clock.minutesUntil(freeze.expiresAt) : lasts) - lasts * (1 - RENEW_AFTER_SHARE);
+    if (minutesToRenewal <= 0 && context.clock.minutesLeft() > MINUTES_TO_RENEW_AND_CONFIRM) return this.renew(freeze);
+    await context.news.wait(context.clock.realMs(Math.max(1, Math.min(5, minutesToRenewal))));
   }
 
   private async renew(freeze: SavedFreeze): Promise<void> {

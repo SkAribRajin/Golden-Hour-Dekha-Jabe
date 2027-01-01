@@ -10,12 +10,16 @@ import { EventStore } from '../src/store/event-store.ts';
 const AT = '2027-01-01T23:00:00+06:00';
 const joined = (n: number, bank: string, token: string): CityEvent =>
   ({ run_id: 'R-1', n, at: AT, kind: 'BANK_JOINED', bank, token });
-const message = (n: number): CityEvent => ({ run_id: 'R-1', n, at: AT, kind: 'MESSAGE', id: `M-${n}` });
+const message = (n: number): CityEvent => ({
+  run_id: 'R-1', n, at: AT, kind: 'MESSAGE', id: `M-${n}`, bank: 'BCB', text: 'help', transfer_ref: null, attachments: [],
+  customer: { id: 'C-1', name: 'Test Customer', accounts: ['BC-1'] },
+});
 
 async function setUp(city: Partial<CityClient> = {}) {
   const db = await openDatabase(null);
   const store = new EventStore(db, 'http://city');
-  return { db, store, processor: new EventProcessor(store, city as CityClient) };
+  const desk = { receive: async () => {}, resume: async () => {} };
+  return { db, store, processor: new EventProcessor(store, city as CityClient, desk) };
 }
 
 async function until(condition: () => Promise<boolean> | boolean) {

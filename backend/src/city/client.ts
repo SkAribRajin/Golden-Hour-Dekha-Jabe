@@ -1,4 +1,5 @@
 import { RateLimiter } from './rate-limiter.ts';
+import type { Account, AccountTransfer, RunState, Transfer } from './records.ts';
 
 const TIMEOUT_MS = 8_000;
 const MAX_ATTEMPTS = 4;
@@ -50,6 +51,37 @@ export class CityClient {
       method: 'GET', path: `/v1/runs/${runId}/inbox?after=${after}`, repeatable: true,
     });
     return (inbox as { events: unknown[] }).events;
+  }
+
+  async readRun(runId: string): Promise<RunState> {
+    return (await this.lookUp(runId, '')) as RunState;
+  }
+
+  async readTransfer(runId: string, ref: string): Promise<Transfer> {
+    return (await this.lookUp(runId, `/transfers/${encodeURIComponent(ref)}`)) as Transfer;
+  }
+
+  async readAccount(runId: string, accountId: string): Promise<Account> {
+    return (await this.lookUp(runId, `/accounts/${encodeURIComponent(accountId)}`)) as Account;
+  }
+
+  /** Newest first, at most 200. */
+  async readAccountTransfers(runId: string, accountId: string): Promise<AccountTransfer[]> {
+    const page = await this.lookUp(runId, `/accounts/${encodeURIComponent(accountId)}/transfers`);
+    return (page as { transfers: AccountTransfer[] }).transfers;
+  }
+
+  async readFile(runId: string, fileId: string): Promise<Buffer> {
+    await this.limiterFor(runId).wait();
+    const response = await fetch(`${this.baseUrl}/v1/runs/${runId}/files/${encodeURIComponent(fileId)}`, {
+      headers: { authorization: `Bearer ${this.key}` }, signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    if (!response.ok) throw new CityError(response.status, 'FILE_NOT_READ', fileId);
+    return Buffer.from(await response.arrayBuffer());
+  }
+
+  private lookUp(runId: string, path: string): Promise<unknown> {
+    return this.request(runId, { method: 'GET', path: `/v1/runs/${runId}${path}`, repeatable: true });
   }
 
   private async request(runId: string, options: RequestOptions): Promise<unknown> {

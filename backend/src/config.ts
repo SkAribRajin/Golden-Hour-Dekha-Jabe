@@ -4,6 +4,8 @@ export interface Config {
   cityUrl: string;
   cityKey: string;
   databaseUrl: string | null;
+  geminiKeys: string[];
+  groqKeys: string[];
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
@@ -12,6 +14,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     cityUrl: required(env, 'CITY_URL').replace(/\/+$/, ''),
     cityKey: required(env, 'CITY_KEY'),
     databaseUrl: env.DATABASE_URL || null,
+    geminiKeys: numbered(env, 'GEMINI_API_KEY_'),
+    groqKeys: numbered(env, 'GROQ_API_KEY_'),
   };
 }
 
@@ -19,4 +23,12 @@ function required(env: NodeJS.ProcessEnv, name: string): string {
   const value = env[name];
   if (!value) throw new Error(`Setting ${name} is missing. Add it to .env or the host's settings.`);
   return value;
+}
+
+/** All filled settings such as GEMINI_API_KEY_1, GEMINI_API_KEY_2, in order. */
+function numbered(env: NodeJS.ProcessEnv, prefix: string): string[] {
+  return Object.keys(env)
+    .filter((name) => name.startsWith(prefix) && env[name])
+    .sort()
+    .map((name) => env[name]!);
 }

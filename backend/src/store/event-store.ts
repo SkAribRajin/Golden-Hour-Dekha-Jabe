@@ -1,4 +1,5 @@
 import type { BankJoined, CityEvent } from '../city/types.ts';
+import { redactPhones } from '../privacy/redact.ts';
 import type { Database } from './database.ts';
 
 export interface Run {
@@ -45,12 +46,13 @@ export class EventStore {
     await this.db.query(`UPDATE runs SET status = 'ENDED' WHERE id = $1`, [runId]);
   }
 
-  /** Runs on this city that had not ended, or still have saved events to work through. */
+  /** Runs on this city that had not ended, or still have saved events or messages to work through. */
   async unfinishedRuns(): Promise<Run[]> {
     const rows = await this.db.query(
       `SELECT id, city_run_id, status FROM runs r
        WHERE city_url = $1 AND (status <> 'ENDED'
-         OR EXISTS (SELECT 1 FROM events e WHERE e.run_id = r.id AND e.processed_at IS NULL))
+         OR EXISTS (SELECT 1 FROM events e WHERE e.run_id = r.id AND e.processed_at IS NULL)
+         OR EXISTS (SELECT 1 FROM messages m WHERE m.run_id = r.id AND m.status IN ('WAITING', 'READ')))
        ORDER BY id`, [this.cityUrl]);
     return rows.map(toRun);
   }
@@ -74,7 +76,7 @@ export class EventStore {
     await this.db.query(
       `INSERT INTO events (run_id, n, kind, city_time, payload) VALUES ($1, $2, $3, $4, $5)
        ON CONFLICT (run_id, n) DO NOTHING`,
-      [run.id, event.n, event.kind, event.at, JSON.stringify(event)]);
+      [run.id, event.n, event.kind, event.at, JSON.stringify(redactPhones(event))]);
     return run;
   }
 

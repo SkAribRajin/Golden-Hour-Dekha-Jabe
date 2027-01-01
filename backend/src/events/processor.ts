@@ -1,18 +1,26 @@
 import { CityError, type CityClient } from '../city/client.ts';
-import { cityEventSchema, type CityEvent } from '../city/types.ts';
+import { cityEventSchema, type CityEvent, type CustomerMessage } from '../city/types.ts';
 import type { EventStore, Run } from '../store/event-store.ts';
 
 const RETRY_DELAY_MS = 3_000;
+
+/** The part that answers customers. It works on its own, so a slow case never holds up later events. */
+export interface MessageDesk {
+  receive(run: Run, message: CustomerMessage): Promise<void>;
+  resume(run: Run): Promise<void>;
+}
 
 /** Works through the saved events of each run, in order, after the city has had its 200. */
 export class EventProcessor {
   private readonly store: EventStore;
   private readonly city: CityClient;
+  private readonly desk: MessageDesk;
   private readonly busy = new Map<number, { again: boolean }>();
 
-  constructor(store: EventStore, city: CityClient) {
+  constructor(store: EventStore, city: CityClient, desk: MessageDesk) {
     this.store = store;
     this.city = city;
+    this.desk = desk;
   }
 
   /** Starts work on a run, or tells work already in progress to look again when it finishes. */
@@ -31,6 +39,7 @@ export class EventProcessor {
   async recover(): Promise<void> {
     for (const run of await this.store.unfinishedRuns()) {
       if (run.status !== 'ENDED') await this.fetchMissedEvents(run);
+      await this.desk.resume(run);
       this.wake(run);
     }
   }
@@ -71,6 +80,8 @@ export class EventProcessor {
     switch (event.kind) {
       case 'BANK_JOINED':
         return this.connectBank(run, event.bank, event.token);
+      case 'MESSAGE':
+        return this.desk.receive(run, event);
       case 'RUN_STARTED':
         return this.store.markStarted(run.id, event.ends_at, event.seconds_per_minute);
       case 'RUN_ENDED':

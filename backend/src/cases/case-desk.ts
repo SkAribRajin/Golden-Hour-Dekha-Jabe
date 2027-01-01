@@ -5,13 +5,14 @@ import type { CustomerMessage } from '../city/types.ts';
 import { BankRecords } from '../investigation/bank-records.ts';
 import { readMessage, type Reading } from '../investigation/read-message.ts';
 import type { RunContext, RunContexts } from '../runs/run-context.ts';
-import type { SavedMessage, Step } from '../store/case-store.ts';
+import type { CaseSummary, SavedMessage, Step } from '../store/case-store.ts';
 import type { Run } from '../store/event-store.ts';
 import { answerQuestion } from './answer-question.ts';
 import { CaseWork, type Tools } from './case-work.ts';
 import { LAST_CHANCE_MINUTES } from './close-in-time.ts';
 import { closeCase } from './closing.ts';
 import { findFreeze, handleRelease } from './release-case.ts';
+import { findSameMatter, type EarlierReport } from './same-matter.ts';
 import { shortReply } from './short-replies.ts';
 import { TheftCase } from './theft-case.ts';
 
@@ -120,6 +121,10 @@ export class CaseDesk {
     const reading = await readMessage(ai, runId, message, records, earlier.map(({ id, summary }) => ({ id, summary })), files);
     const samePayment = earlier.find((other) => other.payments.some((ref) => reading.reportedPayments.includes(ref)));
     if (samePayment) reading.sameMatterAs = samePayment.id;
+    if (reading.sameMatterAs === null) {
+      reading.sameMatterAs = findSameMatter(message, reading, await this.earlierReports(earlier, records));
+      if (reading.sameMatterAs !== null) reading.forSomeoneElse = true;
+    }
     if (reading.request !== 'REPORT_THEFT') reading.sameMatterAs = null;
 
     const joins = earlier.find((other) => other.id === reading.sameMatterAs && !other.closed);
@@ -134,6 +139,14 @@ export class CaseDesk {
       evidence: [message.id, ...reading.reportedPayments, ...files.map((file) => file.id)],
     });
     return { reading, caseId };
+  }
+
+  private async earlierReports(earlier: CaseSummary[], records: BankRecords): Promise<EarlierReport[]> {
+    const reports = await Promise.all(earlier.filter((other) => other.payments.length > 0).map(async (other) => {
+      const [[first], payments] = await Promise.all([this.tools.cases.messagesOf(other.id), Promise.all(other.payments.map((ref) => records.transfer(ref)))]);
+      return first ? [{ caseId: other.id, victim: first.customer, stolen: payments.reduce((sum, payment) => sum + (payment?.amount ?? 0), 0) }] : [];
+    }));
+    return reports.flat();
   }
 
   /** Another caller about a matter we already know. Their own case would only repeat the work. */

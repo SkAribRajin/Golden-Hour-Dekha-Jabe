@@ -38,6 +38,8 @@ Work out what the writer wants. You do not decide who is right.
   Add another recent payment only if the writer's words, count or total point to it, for example "twice", or a total that
   equals a group of payments close together in time. Everyday small payments do not belong here.
 - Amounts can be in words: "20 hajar" is 20000, "1,30,000" is 130000, "2 lakh" is 200000.
+- Relatives often write for the victim: "amar ammu" is my mother, "abbu" father, "bhai" brother, "apu" sister. The person whose account
+  lost the money is the victim, not the thief, and forSomeoneElse is then true.
 - sameMatterAs: only when the same event and the same victim are meant, for example a relative writing about it.
 - If the writer gives no payment id, amount, time, receiver or count, leave reportedPayments empty, even if one payment looks odd.
   We will ask them. Freezing the wrong payment hurts an innocent person.

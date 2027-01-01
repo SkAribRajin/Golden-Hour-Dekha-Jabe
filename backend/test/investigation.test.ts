@@ -4,6 +4,7 @@ import { ModelPool } from '../src/ai/model-pool.ts';
 import { ProviderError } from '../src/ai/providers.ts';
 import type { AccountTransfer, FullAccount, Transfer } from '../src/city/records.ts';
 import type { BankRecords } from '../src/investigation/bank-records.ts';
+import { maySeize } from '../src/investigation/judge-theft.ts';
 import { followMoney } from '../src/investigation/money-trail.ts';
 import { redactPhones } from '../src/privacy/redact.ts';
 
@@ -68,4 +69,17 @@ test('phone numbers are hidden, and ids and amounts are kept', () => {
   const safe = redactPhones({ text }).text;
   assert.equal(safe.match(/\[phone hidden\]/g)?.length, 4);
   assert.match(safe, /TX-5175341 NB-1864 130000/);
+});
+
+test('money is frozen only for a clear theft, a sure answer and more than one fact', () => {
+  const account = { accountId: 'NB-1', role: 'HOLDS_STOLEN_MONEY' as const, confidence: 90, reason: '', facts: ['F1', 'F2'] };
+  const decide = (verdict: 'THEFT' | 'NOT_THEFT' | 'UNSURE', change = {}) => maySeize({ verdict, accounts: [{ ...account, ...change }] }, 'NB-1');
+  assert.equal(decide('THEFT'), true);
+  assert.equal(decide('UNSURE'), false);
+  assert.equal(decide('NOT_THEFT'), false);
+  assert.equal(decide('THEFT', { role: 'UNSURE' }), false);
+  assert.equal(decide('THEFT', { role: 'HONEST' }), false);
+  assert.equal(decide('THEFT', { confidence: 69 }), false);
+  assert.equal(decide('THEFT', { facts: ['F1', 'F1'] }), false);
+  assert.equal(maySeize({ verdict: 'THEFT', accounts: [account] }, 'NB-2'), false);
 });

@@ -3,7 +3,7 @@ import { RunOverError } from '../actions/action-runner.ts';
 import { FreezeKeeper, type FreezeTarget } from '../freezing/freeze-keeper.ts';
 import { BankRecords, type AccountRecord } from '../investigation/bank-records.ts';
 import { collectFacts, type Fact } from '../investigation/facts.ts';
-import { judgeTheft } from '../investigation/judge-theft.ts';
+import { judgeTheft, maySeize } from '../investigation/judge-theft.ts';
 import { followMoney, type MoneyTrail } from '../investigation/money-trail.ts';
 import type { Advice } from '../investigation/officer-advice.ts';
 import { readMessage } from '../investigation/read-message.ts';
@@ -14,8 +14,6 @@ import { closeCase } from './closing.ts';
 import type { CaseWork } from './case-work.ts';
 import { shortReply } from './short-replies.ts';
 
-/** Below this, an account is treated as unsure and nothing is frozen. */
-const SURE_ENOUGH = 70;
 /** We look again this often, in case a watch misses something or a bank can't be watched. */
 const LOOK_AGAIN_MINUTES = 3;
 /** Frozen money is guarded until shortly before the end, because a bank can change its rule at any time. */
@@ -220,8 +218,7 @@ export class TheftCase {
     // The account may have been read while a freeze of ours was still active, so ended ones count as ours too.
     const ours = new Set(all.map((freeze) => freeze.freezeId));
     return this.trail!.holders.flatMap((holder) => {
-      const role = this.judgement!.accounts.find((account) => account.accountId === holder.accountId);
-      if (role?.role !== 'HOLDS_STOLEN_MONEY' || role.confidence < SURE_ENOUGH || released.has(holder.accountId)) return [];
+      if (!maySeize(this.judgement!, holder.accountId) || released.has(holder.accountId)) return [];
       const covered = freezes.filter((freeze) => freeze.accountId === holder.accountId).reduce((sum, freeze) => sum + freeze.amount, 0);
       const amount = Math.min(holder.stillThere, unfrozenBalance(holder.record, ours)) - covered;
       return amount > 0 ? [{ holder, amount }] : [];

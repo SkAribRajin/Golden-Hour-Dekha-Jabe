@@ -52,7 +52,7 @@ const ai = { ask: async ({ task, input }: { task: string; input: { accountsToJud
   if (task === 'write closing') return { messageToCaller: 'done', reportToBank: 'done' };
   return {
     verdict: 'THEFT', reason: 'tricked', facts: ['F1'], unsureAbout: [],
-    accounts: input.accountsToJudge.map((accountId) => ({ accountId, role: 'HOLDS_STOLEN_MONEY', confidence: 90, reason: 'r', facts: ['F1'] })),
+    accounts: input.accountsToJudge.map((accountId) => ({ accountId, role: 'HOLDS_STOLEN_MONEY', confidence: 90, reason: 'r', facts: ['F1', 'F2'] })),
     ...(input.officerCorrections ? { usedAdvice: input.officerCorrections.map(({ id }) => ({ id, changedTheDecision: true, how: 'It pointed to the new payer' })) } : {}),
   };
 } };

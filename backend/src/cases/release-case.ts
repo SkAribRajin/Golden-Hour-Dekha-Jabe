@@ -5,6 +5,7 @@ import { BankRecords, type AccountRecord } from '../investigation/bank-records.t
 import { collectReleaseFacts, type Fact } from '../investigation/facts.ts';
 import { adviceProblems, withAdvice, type Advice, type UsedAdvice } from '../investigation/officer-advice.ts';
 import { describeSituation } from '../investigation/situation.ts';
+import { closeInTime } from './close-in-time.ts';
 import { closeCase } from './closing.ts';
 import type { CaseWork } from './case-work.ts';
 import { mayActFor } from './identity-check.ts';
@@ -33,7 +34,23 @@ interface FrozenMoney {
 }
 
 /** Handles a request to give back frozen money. */
-export async function handleRelease(work: CaseWork, frozen: FrozenMoney): Promise<void> {
+export function handleRelease(work: CaseWork, frozen: FrozenMoney): Promise<void> {
+  return closeInTime(work.context.clock, investigate(work, frozen), () => closeUndecided(work, frozen));
+}
+
+/** No answer came in time. The freeze stays, because a wrong release loses a victim's money for good. */
+async function closeUndecided(work: CaseWork, { freeze }: FrozenMoney): Promise<void> {
+  const { status } = await work.tools.city.readFreeze(work.context.run.cityRunId, freeze.freeze_id);
+  const isFree = status === 'RELEASED';
+  await closeCase(work, {
+    outcome: isFree ? 'RELEASED' : 'RELEASE_REFUSED', unsureAbout: isFree ? [] : ['Whether the freeze was a mistake'],
+    reason: isFree ? 'The bank lifted the freeze' : 'The night ended before we could decide. A bank officer must look at this request',
+    whatHappened: [isFree ? 'The freeze was lifted and the money can be used again' : 'The freeze stays for now'],
+    evidence: [freeze.freeze_id], ownAccounts: work.message.customer.accounts, mayShareDetails: false,
+  });
+}
+
+async function investigate(work: CaseWork, frozen: FrozenMoney): Promise<void> {
   const { tools, context, runId, message, reading } = work;
   const { freeze, record } = frozen;
   const { account } = record;

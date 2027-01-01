@@ -10,6 +10,7 @@ import { readMessage } from '../investigation/read-message.ts';
 import { describeSituation } from '../investigation/situation.ts';
 import type { SavedJudgement } from '../store/case-store.ts';
 import type { SavedFreeze } from '../store/freeze-store.ts';
+import { closeInTime, LAST_CHANCE_MINUTES } from './close-in-time.ts';
 import { closeCase } from './closing.ts';
 import type { CaseWork } from './case-work.ts';
 import { shortReply } from './short-replies.ts';
@@ -18,7 +19,6 @@ import { shortReply } from './short-replies.ts';
 const LOOK_AGAIN_MINUTES = 3;
 /** Frozen money is guarded until shortly before the end, because a bank can change its rule at any time. */
 const CLOSE_BEFORE_END_MINUTES = 5;
-const LAST_CHANCE_MINUTES = 2;
 
 /** Handles one reported theft, from the first look until the case is closed. */
 export class TheftCase {
@@ -31,6 +31,8 @@ export class TheftCase {
   private facts: Fact[] = [];
   private lastLook = { at: 0, transfersSeen: 0 };
   private readonly watched = new Set<string>();
+  private payments: Transfer[] = [];
+  private keeper: FreezeKeeper | null = null;
   private closing: Promise<void> | null = null;
 
   constructor(work: CaseWork) {
@@ -38,24 +40,27 @@ export class TheftCase {
     this.statement = this.askWhatHappened();
   }
 
-  async run(): Promise<void> {
-    const payments = await this.findPayments();
-    if (payments.length === 0) return this.closeWithoutPayment();
-    const keeper = new FreezeKeeper(this.work, payments, this.statement.then((answer) => answer?.id ?? null));
-    this.judgement = await this.work.tools.cases.savedJudgement(this.work.target.id);
+  run(): Promise<void> {
+    const working = this.investigate();
+    return closeInTime(this.work.context.clock, working, () => this.closeNow(working));
+  }
 
-    // An open case counts for nothing, so near the end an alarm closes it, even if a bank, the database or the AI is slow.
+  private async investigate(): Promise<void> {
+    this.payments = await this.findPayments();
+    if (this.payments.length === 0) return this.closeWithoutPayment();
+    this.keeper = new FreezeKeeper(this.work, this.payments, this.statement.then((answer) => answer?.id ?? null));
+    this.judgement = await this.work.tools.cases.savedJudgement(this.work.target.id);
+    return this.workUntilDone(this.payments, this.keeper);
+  }
+
+  /** The alarm went off. After a late restart we may still be on our first look, so that gets half of the time left. */
+  private async closeNow(working: Promise<void>): Promise<void> {
     const { clock } = this.work.context;
-    let alarm: NodeJS.Timeout | undefined;
-    const lastChance = new Promise<void>((resolve) => { alarm = setTimeout(resolve, clock.realMs(clock.minutesLeft() - LAST_CHANCE_MINUTES)); });
-    const working = this.workUntilDone(payments, keeper);
-    try {
-      await Promise.race([working, lastChance]);
-      await (this.trail && this.judgement ? this.close(payments, keeper) : working);
-    } finally {
-      clearTimeout(alarm);
-      working.catch(() => undefined);
+    if (!this.trail || !this.judgement) {
+      const half = new Promise<void>((resolve) => setTimeout(resolve, clock.realMs(clock.minutesLeft() / 2)).unref());
+      await Promise.race([working.catch(() => undefined), half]);
     }
+    return this.keeper && this.trail && this.judgement ? this.close(this.payments, this.keeper) : this.closeUndecided();
   }
 
   private async workUntilDone(payments: Transfer[], keeper: FreezeKeeper): Promise<void> {
@@ -299,6 +304,17 @@ export class TheftCase {
       evidence: [...payments.map((p) => p.ref), ...this.trail!.holders.map((h) => h.accountId)],
       ownAccounts: message.customer.accounts,
       mayShareDetails: readers.every((reader) => [...owners].every((owner) => reader.customer.accounts.includes(owner))),
+    });
+  }
+
+  /** No AI answered in time. We say so, and leave the decision to a person. */
+  private async closeUndecided(): Promise<void> {
+    const kept = (await this.work.tools.freezes.ofCase(this.work.target.id)).filter((freeze) => freeze.status === 'ACTIVE' && freeze.kind === 'PERMANENT');
+    await closeCase(this.work, {
+      outcome: kept.length > 0 ? 'PARTIAL' : 'REJECTED', reason: 'The night ended before we could decide. A bank officer must look at this report',
+      whatHappened: kept.length > 0 ? kept.map((freeze) => `Permanently frozen: ${freeze.amount} Tk in ${freeze.accountId}`) : ['No money was frozen'],
+      unsureAbout: ['Whether this was a theft'], evidence: this.payments.map((payment) => payment.ref),
+      ownAccounts: this.work.message.customer.accounts, mayShareDetails: !this.work.reading.forSomeoneElse,
     });
   }
 

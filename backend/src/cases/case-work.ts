@@ -31,6 +31,8 @@ export class CaseWork {
   readonly target: CaseRef;
   readonly message: CustomerMessage;
   readonly reading: Reading;
+  /** Set once the case is being closed, so it is never closed twice. */
+  closing: Promise<void> | null = null;
 
   constructor(tools: Tools, context: RunContext, target: CaseRef, message: CustomerMessage, reading: Reading) {
     this.tools = tools;

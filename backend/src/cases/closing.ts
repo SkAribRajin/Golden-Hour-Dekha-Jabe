@@ -37,8 +37,13 @@ To the bank: name accounts, amounts and document ids exactly. Say what is uncert
 /** The case must be closed before the run ends, so a slow AI gets only the time that is left before this. */
 const TIME_TO_CLOSE_MINUTES = 1.5;
 
+/** Closes the case once. Whoever comes second waits for the first. */
+export function closeCase(work: CaseWork, facts: ClosingFacts): Promise<void> {
+  return work.closing ??= writeAndClose(work, facts);
+}
+
 /** Writes both closing messages, checks that they say nothing we can't support, and closes the case. */
-export async function closeCase(work: CaseWork, facts: ClosingFacts): Promise<void> {
+async function writeAndClose(work: CaseWork, facts: ClosingFacts): Promise<void> {
   const { tools, context, target } = work;
   const { messageToCaller, reportToBank } = await Promise.race([
     writeClosing(work, facts),

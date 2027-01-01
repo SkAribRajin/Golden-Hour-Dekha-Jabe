@@ -1,0 +1,42 @@
+@import 'tailwindcss';
+
+@theme {
+  --font-display: 'Oxanium Variable', 'Noto Sans Bengali Variable', sans-serif;
+  --font-sans: 'IBM Plex Sans Variable', 'Noto Sans Bengali Variable', sans-serif;
+  --font-mono: 'IBM Plex Mono', 'Noto Sans Bengali Variable', monospace;
+
+  --color-ink: #0a0b0e;
+  --color-panel: #111318;
+  --color-raised: #1a1d24;
+  --color-line: #2a2e38;
+  --color-text: #e8ebf2;
+  --color-muted: #a3aab9;
+
+  /* Each colour has one meaning on every page. */
+  --color-clio: #62dccb;
+  --color-urgent: #ff6f6f;
+  --color-tab: #e64749;
+  --color-unsure: #f1b75e;
+  --color-frozen: #93c9ff;
+}
+
+@layer base {
+  html { background: var(--color-ink); color: var(--color-text); color-scheme: dark; scrollbar-gutter: stable; }
+  body { font-family: var(--font-sans); font-size: 15px; line-height: 1.5; }
+  h1, h2, h3 { font-family: var(--font-display); font-weight: 600; text-wrap: balance; }
+  button, a, select, summary { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--color-clio); outline-offset: 2px; }
+}
+
+/* One cut corner, as on the tabs of a case folder. */
+@utility cut { clip-path: polygon(0 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%); }
+@utility cut-sm { clip-path: polygon(0 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%); }
+
+@keyframes turn { to { transform: rotate(360deg); } }
+@keyframes arrive { from { background-color: color-mix(in srgb, var(--color-clio) 16%, transparent); } }
+@utility animate-turn { animation: turn 240s linear infinite; transform-origin: center; }
+@utility animate-arrive { animation: arrive 1.6s ease-out; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}

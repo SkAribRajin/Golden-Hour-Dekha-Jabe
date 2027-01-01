@@ -1,0 +1,74 @@
+import type { ReactNode } from 'react';
+import { Link } from 'react-router';
+import { useCases, useFailures, useOverview } from '../../api/queries.ts';
+import { MoneyBar } from '../../case/money-bar.tsx';
+import { AttentionTags } from '../../components/attention.tsx';
+import { CaseLink } from '../../components/links.tsx';
+import { Loaded, PageHead, Section } from '../../components/page.tsx';
+import { dollars } from '../../lib/format.ts';
+
+export function OverviewPage() {
+  return (
+    <>
+      <PageHead title="Overview">What Golden Hour is doing for all five banks, one run at a time.</PageHead>
+      <Loaded query={useOverview()}>
+        {(overview) => (
+          <div className="space-y-8">
+            <dl className="grid grid-cols-2 gap-px bg-line sm:grid-cols-3 lg:grid-cols-6">
+              <Figure to="/admin/cases" label="Cases" value={overview.cases} />
+              <Figure to="/admin/cases" label="Still open" value={overview.openCases} />
+              <Figure to="/admin/cases" label="Urgent" value={overview.urgent} isBad={overview.urgent > 0} />
+              <Figure to="/admin/questions" label="Questions" value={overview.questions} />
+              <Figure to="/admin/failures" label="Failed steps" value={overview.failures} isBad={overview.failures > 0} />
+              <Figure to="/admin/cost" label="AI cost" value={dollars(overview.costUsd)} />
+            </dl>
+            <Section title="Stolen money, all cases together" aside={overview.run && `Run ${overview.run.name}`}><MoneyBar money={overview.money} /></Section>
+            <div className="grid gap-8 lg:grid-cols-2"><NeedsAttention /><LatestFailures /></div>
+          </div>
+        )}
+      </Loaded>
+    </>
+  );
+}
+
+function Figure({ to, label, value, isBad = false }: { to: string; label: string; value: ReactNode; isBad?: boolean }) {
+  return (
+    <Link to={to} className="flex flex-col-reverse justify-end bg-ink px-4 py-3 hover:bg-panel">
+      <dt className="text-sm text-muted">{label}</dt>
+      <dd className={`font-display text-3xl font-semibold tabular-nums ${isBad ? 'text-urgent' : ''}`}>{value}</dd>
+    </Link>
+  );
+}
+
+function NeedsAttention() {
+  return (
+    <Section title="Needs attention">
+      <Loaded query={useCases()}>
+        {(cases) => {
+          const waiting = cases.filter((row) => row.attention.length > 0).slice(0, 6);
+          if (waiting.length === 0) return <p className="text-muted">Nothing is urgent or unsure.</p>;
+          return <ul className="space-y-4">{waiting.map((row) => (
+            <li key={row.id}>
+              <p className="flex flex-wrap items-center gap-2"><CaseLink id={row.id}>{row.headline}</CaseLink><AttentionTags items={row.attention} /></p>
+              <p className="text-sm text-muted">{row.attention[0]!.why}</p>
+            </li>
+          ))}</ul>;
+        }}
+      </Loaded>
+    </Section>
+  );
+}
+
+function LatestFailures() {
+  return (
+    <Section title="Latest failures" aside={<Link to="/admin/failures" className="underline underline-offset-4">See all</Link>}>
+      <Loaded query={useFailures()}>
+        {(failures) => (failures.length === 0 ? <p className="text-muted">Nothing failed.</p> : (
+          <ul className="space-y-4">{failures.slice(0, 5).map((failure, index) => (
+            <li key={`${failure.at}-${index}`}><p>{failure.what}</p><p className="text-sm text-muted">Then: {failure.next}</p></li>
+          ))}</ul>
+        ))}
+      </Loaded>
+    </Section>
+  );
+}

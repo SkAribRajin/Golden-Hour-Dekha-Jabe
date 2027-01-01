@@ -71,14 +71,16 @@ export class AdminService {
         WHERE s.failed AND ($1::bigint IS NULL OR s.run_id = $1) ORDER BY s.id DESC LIMIT 60`, [run]),
       this.db.query(`SELECT m.message_id, m.case_id, r.city_run_id, r.created_at FROM messages m JOIN runs r ON r.id = m.run_id
         WHERE m.status = 'FAILED' AND ($1::bigint IS NULL OR m.run_id = $1) ORDER BY m.run_id DESC LIMIT 40`, [run]),
-      this.db.query(`SELECT a.at, a.task, a.model, a.problems, m.case_id, r.city_run_id FROM ai_calls a LEFT JOIN messages m ON m.run_id = a.run_id AND m.message_id = a.message_id
+      this.db.query(`SELECT a.at, a.task, a.model, a.problems, a.answer = '' AS is_silent, m.case_id, r.city_run_id FROM ai_calls a LEFT JOIN messages m ON m.run_id = a.run_id AND m.message_id = a.message_id
         LEFT JOIN runs r ON r.id = a.run_id WHERE jsonb_array_length(a.problems) > 0 AND ($1::bigint IS NULL OR a.run_id = $1) ORDER BY a.id DESC LIMIT 40`, [run]),
     ]);
     const caseId = (row: { case_id?: unknown }) => (row.case_id ? Number(row.case_id) : null);
     return [
       ...steps.map((row): Failure => ({ at: iso(row.at)!, run: row.city_run_id, caseId: caseId(row), kind: 'STEP', what: row.title, why: row.reason ?? row.result, next: row.reason ? row.result : 'The next steps of the case show what happened' })),
       ...messages.map((row): Failure => ({ at: iso(row.created_at)!, run: row.city_run_id, caseId: caseId(row), kind: 'MESSAGE', what: `Message ${row.message_id} was not finished`, why: 'See its failed steps', next: 'A person must look at it' })),
-      ...calls.map((row): Failure => ({ at: iso(row.at)!, run: row.city_run_id, caseId: caseId(row), kind: 'AI', what: `${row.model} gave a wrong answer (${row.task})`, why: row.problems.join('. '), next: 'Our check rejected it, and the AI was asked again with the mistakes listed' })),
+      ...calls.map((row): Failure => ({ at: iso(row.at)!, run: row.city_run_id, caseId: caseId(row), kind: 'AI', why: row.problems.join('. '),
+        what: `${row.model} ${row.is_silent ? 'did not answer' : 'gave a wrong answer'} (${row.task})`,
+        next: row.is_silent ? 'The system moved on to the next key or model' : 'Our check rejected it, and the AI was asked again with the mistakes listed' })),
     ].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
   }
 

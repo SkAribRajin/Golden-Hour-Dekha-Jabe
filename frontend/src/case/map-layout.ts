@@ -7,16 +7,19 @@ export interface PlacedStop extends MapStop { x: number; y: number }
 /** All payments between the same two accounts, drawn as one line. */
 export interface Flow { from: PlacedStop; to: PlacedStop; amount: number; payments: number; firstAt: string }
 
-/** Puts each account in a column by how many hops it is from the victim. Cash always comes last. */
-export function placeStops(stops: MapStop[], moves: MapMove[]): { placed: PlacedStop[]; flows: Flow[]; width: number; height: number } {
-  const columns = groupByHops(stops, moves);
+/**
+ * Puts each account in a column by how many hops it is from the victim. Cash always comes last.
+ * The places come from all moves, so nothing jumps in a replay that shows only some of them.
+ */
+export function placeStops(stops: MapStop[], allMoves: MapMove[], shownMoves: MapMove[]): { placed: PlacedStop[]; flows: Flow[]; width: number; height: number } {
+  const columns = groupByHops(stops, allMoves);
   const tallest = Math.max(...columns.map((column) => column.length));
   const height = tallest * (BOX.height + GAP.y) - GAP.y;
   const placed = columns.flatMap((column, hops) => {
     const top = (height - (column.length * (BOX.height + GAP.y) - GAP.y)) / 2;
     return column.map((stop, row): PlacedStop => ({ ...stop, x: hops * (BOX.width + GAP.x), y: top + row * (BOX.height + GAP.y) }));
   });
-  return { placed, flows: mergeMoves(placed, moves), width: columns.length * (BOX.width + GAP.x) - GAP.x, height };
+  return { placed, flows: mergeMoves(placed, shownMoves), width: columns.length * (BOX.width + GAP.x) - GAP.x, height };
 }
 
 function groupByHops(stops: MapStop[], moves: MapMove[]): MapStop[][] {

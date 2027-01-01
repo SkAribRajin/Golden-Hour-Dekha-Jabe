@@ -14,14 +14,14 @@ export function OverviewPage() {
       <Loaded query={useOverview()}>
         {(overview) => (
           <div className="space-y-8">
-            <dl className="grid grid-cols-2 gap-px bg-line sm:grid-cols-3 lg:grid-cols-6">
+            <ul className="grid grid-cols-2 gap-px bg-line sm:grid-cols-3 lg:grid-cols-6">
               <Figure to="/admin/cases" label="Cases" value={overview.cases} />
               <Figure to="/admin/cases" label="Still open" value={overview.openCases} />
               <Figure to="/admin/cases" label="Urgent" value={overview.urgent} isBad={overview.urgent > 0} />
               <Figure to="/admin/questions" label="Questions" value={overview.questions} />
               <Figure to="/admin/failures" label="Failed steps" value={overview.failures} isBad={overview.failures > 0} />
               <Figure to="/admin/cost" label="AI cost" value={dollars(overview.costUsd)} />
-            </dl>
+            </ul>
             <Section title="Stolen money, all cases together" aside={overview.run && `Run ${overview.run.name}`}><MoneyBar money={overview.money} /></Section>
             <div className="grid gap-8 lg:grid-cols-2"><NeedsAttention /><LatestFailures /></div>
           </div>
@@ -33,10 +33,12 @@ export function OverviewPage() {
 
 function Figure({ to, label, value, isBad = false }: { to: string; label: string; value: ReactNode; isBad?: boolean }) {
   return (
-    <Link to={to} className="flex flex-col-reverse justify-end bg-ink px-4 py-3 hover:bg-panel">
-      <dt className="text-sm text-muted">{label}</dt>
-      <dd className={`font-display text-3xl font-semibold tabular-nums ${isBad ? 'text-urgent' : ''}`}>{value}</dd>
-    </Link>
+    <li className="bg-ink">
+      <Link to={to} className="flex h-full flex-col-reverse justify-end px-4 py-3 hover:bg-panel">
+        <span className="text-sm text-muted">{label}</span>
+        <span className={`font-display text-3xl font-semibold tabular-nums ${isBad ? 'text-urgent' : ''}`}>{value}</span>
+      </Link>
+    </li>
   );
 }
 

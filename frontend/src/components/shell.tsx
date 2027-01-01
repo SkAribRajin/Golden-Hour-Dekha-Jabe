@@ -1,10 +1,11 @@
 import { LogOut } from 'lucide-react';
-import { useMemo, useState, type ReactNode } from 'react';
-import { NavLink } from 'react-router';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { NavLink, useLocation, useNavigationType } from 'react-router';
 import type { Person } from '../../../backend/src/portal/shapes.ts';
 import { useSignOut } from '../api/session.ts';
 import { AreaContext, type Area, type RunChoice } from '../lib/area.tsx';
 import { bankName } from '../lib/banks.ts';
+import { ErrorBoundary } from './error-boundary.tsx';
 import { RunClock } from './run-clock.tsx';
 import { Wordmark } from './wordmark.tsx';
 
@@ -23,6 +24,10 @@ const PAGES: Record<Area['name'], { path: string; label: string }[]> = {
 export function Shell({ person, children }: { person: Person; children: ReactNode }) {
   const [runChoice, chooseRun] = useState<RunChoice>('newest');
   const signOut = useSignOut();
+  const { pathname } = useLocation();
+  const navigation = useNavigationType();
+  // A new page starts at the top. Going back keeps the place where you were.
+  useEffect(() => { if (navigation !== 'POP') window.scrollTo(0, 0); }, [pathname, navigation]);
   const name = person.role === 'ADMIN' ? 'admin' : 'bank';
   const area = useMemo(() => ({ name, person, runChoice, chooseRun }) as const, [name, person, runChoice]);
   return (
@@ -44,7 +49,7 @@ export function Shell({ person, children }: { person: Person; children: ReactNod
           ))}
         </nav>
       </header>
-      <main className="mx-auto max-w-[1400px] px-4 py-8 sm:px-6">{children}</main>
+      <main className="mx-auto max-w-[1400px] px-4 py-8 sm:px-6"><ErrorBoundary key={pathname}>{children}</ErrorBoundary></main>
     </AreaContext>
   );
 }

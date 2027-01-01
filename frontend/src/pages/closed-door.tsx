@@ -10,8 +10,8 @@ const TEXT: Record<Exclude<Person['access'], 'OPEN'>, { title: string; body: (ba
     body: (bank) => `We received your request for ${bank}. The Golden Hour team checks every officer. This page opens by itself when you are approved.`,
   },
   REJECTED: {
-    title: 'Your request was refused',
-    body: (bank) => `The Golden Hour team did not approve this account for ${bank}. If you think this is a mistake, contact them.`,
+    title: 'You have no access',
+    body: (bank) => `The Golden Hour team refused or removed this account for ${bank}. If you think this is a mistake, contact them.`,
   },
   SUSPENDED: {
     title: 'Your bank\'s portal is suspended',

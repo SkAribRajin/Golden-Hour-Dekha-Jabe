@@ -10,11 +10,12 @@ const MARGIN = 6;
 /** Room under the accounts for a payment that goes back to an earlier account. */
 const RETURN_SPACE = 48;
 
-/** Draws the stolen money from the victim to where it stopped, bank by bank. */
-export function MoneyMap({ stops, moves }: { stops: MapStop[]; moves: MapMove[] }) {
-  const { placed, flows, width, height } = placeStops(stops, moves);
-  const most = Math.max(...flows.map((flow) => flow.amount));
-  const hasReturn = flows.some(goesBack);
+/** Draws the stolen money from the victim to where it stopped, bank by bank. Accounts that `moves` has not reached yet are faint. */
+export function MoneyMap({ stops, moves, allMoves }: { stops: MapStop[]; moves: MapMove[]; allMoves: MapMove[] }) {
+  const { placed, flows, width, height } = placeStops(stops, allMoves, moves);
+  const most = Math.max(...allMoves.map((move) => move.amount), ...flows.map((flow) => flow.amount));
+  const hasReturn = placeStops(stops, allMoves, allMoves).flows.some(goesBack);
+  const isReached = (stop: PlacedStop) => stop.role === 'VICTIM' || flows.some((flow) => flow.from.key === stop.key || flow.to.key === stop.key);
   const size = { width: width + MARGIN * 2, height: height + MARGIN * 2 + (hasReturn ? RETURN_SPACE : 0) };
   return (
     <>
@@ -27,7 +28,7 @@ export function MoneyMap({ stops, moves }: { stops: MapStop[]; moves: MapMove[] 
             <marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0 8 4 0 8z" fill="var(--color-text)" /></marker>
           </defs>
           {flows.map((flow) => <FlowLine key={`${flow.from.key}-${flow.to.key}`} flow={flow} thickness={Math.max(2, (flow.amount / most) * THICKEST)} />)}
-          {placed.map((stop) => <Stop key={stop.key} stop={stop} />)}
+          {placed.map((stop) => <Stop key={stop.key} stop={stop} isReached={isReached(stop)} />)}
           {flows.map((flow) => <FlowLabel key={`${flow.from.key}-${flow.to.key}`} flow={flow} />)}
         </svg>
       </div>
@@ -42,12 +43,12 @@ export function MoneyMap({ stops, moves }: { stops: MapStop[]; moves: MapMove[] 
   );
 }
 
-function Stop({ stop }: { stop: PlacedStop }) {
+function Stop({ stop, isReached }: { stop: PlacedStop; isReached: boolean }) {
   const { word, tone } = role(stop.role);
   const isCash = stop.role === 'CASH';
   const bottom = stop.frozen > 0 ? `${taka(stop.frozen)} frozen` : isCash ? taka(stop.received) : word;
   return (
-    <g transform={`translate(${stop.x} ${stop.y})`}>
+    <g transform={`translate(${stop.x} ${stop.y})`} opacity={isReached ? 1 : 0.3} className="transition-opacity duration-300">
       <path d={`M0 0H${BOX.width}V${BOX.height - 12}L${BOX.width - 12} ${BOX.height}H0Z`} fill="var(--color-panel)" stroke={stop.frozen ? 'var(--color-frozen)' : 'var(--color-line)'} strokeWidth={stop.frozen ? 2 : 1} />
       <rect width="5" height={BOX.height} fill={EDGE[tone] ?? EDGE.plain} />
       <text x="16" y="21" fontSize="12.5" fill="var(--color-muted)">{isCash ? 'Out of the banks' : stop.bank ? bankName(stop.bank) : 'Bank not known'}</text>

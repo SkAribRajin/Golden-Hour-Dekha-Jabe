@@ -1,11 +1,13 @@
-import { useFreezes } from '../../api/queries.ts';
+import { useFreezes, useRun } from '../../api/queries.ts';
+import { FreezeEnd } from '../../components/freeze-end.tsx';
 import { FreezeTag } from '../../components/freeze-tag.tsx';
 import { CaseLink, DocumentLink } from '../../components/links.tsx';
 import { Empty, Loaded, PageHead } from '../../components/page.tsx';
 import { Table } from '../../components/table.tsx';
-import { taka, time } from '../../lib/format.ts';
+import { taka } from '../../lib/format.ts';
 
 export function FreezesPage() {
+  const { runId } = useRun();
   return (
     <>
       <PageHead title="Freezes">Money held in accounts at your bank, and the document that allowed each freeze.</PageHead>
@@ -16,7 +18,7 @@ export function FreezesPage() {
               key: `${freeze.run}-${freeze.caseId}-${freeze.id}`,
               cells: [
                 <span className="font-mono">{freeze.account}</span>, taka(freeze.amount), <FreezeTag status={freeze.status} />,
-                `${freeze.kind === 'PERMANENT' ? 'Permanent' : 'Temporary'}${freeze.expiresAt && freeze.status === 'ACTIVE' ? `, ends ${time(freeze.expiresAt)}` : ''}`,
+                <FreezeEnd freeze={freeze} runId={runId} />,
                 <DocumentLink id={freeze.document} />, <><CaseLink id={freeze.caseId} />, {freeze.run}</>,
               ],
             }))} />

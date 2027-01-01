@@ -3,17 +3,26 @@ import type {
   ActivityRow, BankRow, CaseRow, CaseView, CostView, DocumentView, Failure, FreezeView, NoticeView, Overview, PortalLogEntry, QuestionView, RunView,
 } from '../../../backend/src/portal/shapes.ts';
 import { useArea } from '../lib/area.tsx';
+import { minutesBetween } from '../lib/format.ts';
 import { get, send } from './client.ts';
 
-/** Asks again this often while the tab is visible, so new work appears by itself. */
+/** While a run is live, new work appears this fast. Only the visible tab asks. */
 const LIVE_MS = 3_000;
+/** Without a live run almost nothing changes, so the server is left in peace. */
+const QUIET_MS = 15_000;
+const RUNS_MS = 4_000;
 
-function useLive<T>(path: string | null, every: number | false = LIVE_MS) {
+function useData<T>(path: string | null, every: number | false) {
   return useQuery({ queryKey: ['data', path], queryFn: () => get<T>(path!), enabled: path !== null, refetchInterval: every });
 }
 
+function useLive<T>(path: string | null) {
+  const isLive = useRuns().data?.some((run) => run.status !== 'ENDED');
+  return useData<T>(path, isLive ? LIVE_MS : QUIET_MS);
+}
+
 export function useRuns() {
-  return useLive<RunView[]>(`/${useArea().name}/runs`);
+  return useData<RunView[]>(`/${useArea().name}/runs`, RUNS_MS);
 }
 
 /** The run that the choice in the header stands for right now. */
@@ -29,6 +38,12 @@ export function useRun(): { run: RunView | null; runId: number | undefined; isRe
 export function useIsRunOver(runId: number): boolean {
   const { data } = useRuns();
   return data !== undefined && !data.some((run) => run.id === runId && run.status !== 'ENDED');
+}
+
+/** City minutes until a moment in a live run, such as the end of a temporary freeze. */
+export function useMinutesUntil(runId: number | undefined, moment: string | null): number | null {
+  const run = useRuns().data?.find((other) => other.id === runId);
+  return run?.status === 'RUNNING' && run.cityTime && moment ? minutesBetween(run.cityTime, moment) : null;
 }
 
 /** A list for the chosen run. It waits until we know which run that is. */
@@ -48,9 +63,9 @@ export const useCosts = () => useRunList<CostView>('costs');
 export const useActivity = (filters: Record<string, string>) => useRunList<ActivityRow[]>('activity', filters);
 
 export const useCase = (id: string) => useLive<CaseView>(`/${useArea().name}/cases/${encodeURIComponent(id)}`);
-export const useDocuments = () => useLive<DocumentView[]>(`/${useArea().name}/documents`, false);
-export const useDocumentText = (id: string) => useLive<{ text: string }>(`/${useArea().name}/documents/${encodeURIComponent(id)}`, false);
-export const useNotices = () => useLive<NoticeView[]>('/bank/notices', false);
+export const useDocuments = () => useData<DocumentView[]>(`/${useArea().name}/documents`, false);
+export const useDocumentText = (id: string) => useData<{ text: string }>(`/${useArea().name}/documents/${encodeURIComponent(id)}`, false);
+export const useNotices = () => useData<NoticeView[]>('/bank/notices', QUIET_MS);
 export const useBanks = () => useLive<BankRow[]>('/admin/banks');
 export const usePortalLog = () => useLive<PortalLogEntry[]>('/admin/log');
 

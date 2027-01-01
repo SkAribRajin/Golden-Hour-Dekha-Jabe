@@ -2,6 +2,7 @@ import { Link, useParams } from 'react-router';
 import type { CaseView } from '../../../backend/src/portal/shapes.ts';
 import { useCase, useIsRunOver } from '../api/queries.ts';
 import { AttentionList, AttentionTags } from '../components/attention.tsx';
+import { FreezeEnd } from '../components/freeze-end.tsx';
 import { FreezeTag } from '../components/freeze-tag.tsx';
 import { CaseLink, DocumentLink } from '../components/links.tsx';
 import { Loaded, PageHead, Section } from '../components/page.tsx';
@@ -13,7 +14,7 @@ import { outcome, plain } from '../lib/words.ts';
 import { Reasons, Verdict } from './decision.tsx';
 import { GoldenLine } from './golden-line.tsx';
 import { MoneyBar } from './money-bar.tsx';
-import { MoneyMap } from './money-map.tsx';
+import { MoneyStory } from './money-story.tsx';
 import { StepList } from './step-list.tsx';
 
 export function CasePage() {
@@ -48,7 +49,7 @@ function Case({ view }: { view: CaseView }) {
             {view.golden.theftAt && <Section title="The golden hour" aside="City time, Dhaka"><GoldenLine golden={view.golden} /></Section>}
           </div>
         )}
-        {view.moves.length > 0 && <Section title="Where the money went" aside="Times are city times in Dhaka"><MoneyMap stops={view.stops} moves={view.moves} /></Section>}
+        {view.moves.length > 0 && <Section title="Where the money went" aside="Times are city times in Dhaka"><MoneyStory view={view} /></Section>}
         <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_340px]">
           <div className="min-w-0 space-y-8">
             <Reasons view={view} />
@@ -105,7 +106,8 @@ function Freezes({ view }: { view: CaseView }) {
           {view.freezes.map((freeze) => (
             <li key={freeze.id}>
               <p className="flex flex-wrap items-center gap-2"><span className="font-display text-lg font-semibold">{taka(freeze.amount)}</span><FreezeTag status={freeze.status} /></p>
-              <p className="text-sm text-muted"><span className="font-mono text-text">{freeze.account}</span> at {bankName(freeze.bank)}, {freeze.kind.toLowerCase()}{freeze.expiresAt && freeze.status === 'ACTIVE' && `, ends ${time(freeze.expiresAt)}`}</p>
+              <p className="text-sm text-muted"><span className="font-mono text-text">{freeze.account}</span> at {bankName(freeze.bank)}</p>
+              <p className="text-sm"><FreezeEnd freeze={freeze} runId={view.runId} /></p>
               <p className="text-sm">Allowed by <DocumentLink id={freeze.document} /></p>
             </li>
           ))}

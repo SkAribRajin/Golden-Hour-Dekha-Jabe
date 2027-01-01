@@ -145,7 +145,7 @@ function AccessDialog({ bank, onClose }: { bank: BankRow; onClose: () => void })
 function Log() {
   return (
     <Section title="Who did what" aside="Real time, Dhaka">
-      <Loaded query={usePortalLog()}>
+      <Loaded size="part" query={usePortalLog()}>
         {(entries) => (entries.length === 0 ? <p className="text-muted">Nobody was approved or suspended yet.</p> : (
           <ul className="space-y-1.5">{entries.slice(0, 15).map((entry) => (
             <li key={entry.at + entry.target} className="flex flex-wrap gap-x-4"><span className="font-mono text-sm text-muted">{dateTime(entry.at)}</span><span className="break-all">{entry.actor} {entry.action} {entry.target}</span></li>

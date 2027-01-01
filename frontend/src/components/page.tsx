@@ -1,6 +1,7 @@
 import type { UseQueryResult } from '@tanstack/react-query';
 import { useEffect, type ReactNode } from 'react';
 import { time } from '../lib/format.ts';
+import { Loading } from './loading.tsx';
 
 export function PageHead({ title, children, aside }: { title: string; children?: ReactNode; aside?: ReactNode }) {
   useEffect(() => { document.title = `${title} | Golden Hour`; }, [title]);
@@ -37,12 +38,12 @@ export function Empty({ title, children }: { title: string; children?: ReactNode
 }
 
 /** Loading, failed, and "still showing older data" look the same on every page. */
-export function Loaded<T>({ query, children }: { query: UseQueryResult<T>; children: (data: T) => ReactNode }) {
+export function Loaded<T>({ query, size = 'page', children }: { query: UseQueryResult<T>; size?: 'page' | 'part'; children: (data: T) => ReactNode }) {
   const { data, error, dataUpdatedAt } = query;
   if (data === undefined) {
     return error
       ? <div role="alert"><Empty title="This could not be opened">{error.message}</Empty></div>
-      : <p role="status" className="py-10 text-muted">Loading…</p>;
+      : <Loading size={size} />;
   }
   return (
     <>

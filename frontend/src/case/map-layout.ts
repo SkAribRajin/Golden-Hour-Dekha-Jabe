@@ -1,7 +1,7 @@
 import type { MapMove, MapStop } from '../../../backend/src/portal/shapes.ts';
 
-export const BOX = { width: 196, height: 84 };
-const GAP = { x: 150, y: 22 };
+export const BOX = { width: 216, height: 104 };
+const GAP = { x: 156, y: 24 };
 
 export interface PlacedStop extends MapStop { x: number; y: number }
 /** All payments between the same two accounts, drawn as one line. */

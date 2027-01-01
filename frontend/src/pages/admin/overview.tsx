@@ -45,7 +45,7 @@ function Figure({ index, to, label, value, isBad = false }: { index: number; to:
 function NeedsAttention() {
   return (
     <Section title="Needs attention">
-      <Loaded query={useCases()}>
+      <Loaded size="part" query={useCases()}>
         {(cases) => {
           const waiting = cases.filter((row) => row.attention.length > 0).slice(0, 6);
           if (waiting.length === 0) return <p className="text-muted">Nothing is urgent or unsure.</p>;
@@ -64,7 +64,7 @@ function NeedsAttention() {
 function LatestFailures() {
   return (
     <Section title="Latest failures" aside={<Link to="/admin/failures" className="underline underline-offset-4">See all</Link>}>
-      <Loaded query={useFailures()}>
+      <Loaded size="part" query={useFailures()}>
         {(failures) => (failures.length === 0 ? <p className="text-muted">Nothing failed.</p> : (
           <ul className="space-y-4">{failures.slice(0, 5).map((failure, index) => (
             <li key={`${failure.at}-${index}`}><p>{failure.what}</p><p className="text-sm text-muted">Then: {failure.next}</p></li>

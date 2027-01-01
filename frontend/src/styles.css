@@ -73,6 +73,27 @@
   &:active:not(:disabled) { transform: scale(0.98); }
 }
 
+/* Clio's walk. Two steps take half a second, and one walk along the bar takes 2.6 seconds. */
+@keyframes walk-along { from { transform: none; opacity: 0; } 6%, 94% { opacity: 1; } to { transform: translateX(100%); opacity: 0; } }
+@keyframes fill-up { from { transform: scaleX(0.04); opacity: 1; } 94% { opacity: 1; } to { transform: scaleX(1); opacity: 0; } }
+@keyframes swing { from { transform: rotate(24deg); } to { transform: rotate(-24deg); } }
+@keyframes bob { to { transform: translateY(-2.5px); } }
+@keyframes wag { from { transform: rotate(-7deg); } to { transform: rotate(9deg); } }
+@keyframes blink { 0%, 92%, 100% { transform: none; } 96% { transform: scaleY(0.1); } }
+@layer components {
+  /* A faint grid, like the city's streets seen from above. */
+  .map-ground { background: radial-gradient(circle, var(--color-line) 1px, transparent 1.2px) 0 0 / 22px 22px var(--color-panel); }
+  /* A quick answer needs no loading sign, so it waits a moment. */
+  .loading { animation: appear var(--motion-base) var(--ease-decel) 150ms backwards; }
+  .loading-walk { animation: walk-along 2.6s linear infinite; }
+  .loading-bar { animation: fill-up 2.6s linear infinite; transform-origin: left; }
+  .clio-limb { animation: swing 0.5s ease-in-out infinite alternate; }
+  .clio-limb-b { animation-delay: -0.5s; }
+  .clio-body { animation: bob 0.25s ease-in-out infinite alternate; }
+  .clio-tail { animation: wag 0.5s ease-in-out infinite alternate; transform-origin: 34px 78px; }
+  .clio-eyes { animation: blink 2.6s linear infinite; transform-origin: 66px 35px; }
+}
+
 @layer base {
   dialog[open] { animation: rise var(--motion-base) var(--ease-decel); }
   dialog[open]::backdrop { animation: appear var(--motion-base) var(--ease-decel); }

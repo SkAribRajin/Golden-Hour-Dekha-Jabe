@@ -65,7 +65,7 @@ function OpenDocument({ id, document, onClose }: { id: string; document: Documen
       {document && <p className="mb-4 text-sm text-muted"><span className="font-mono">{id}</span>, {bankName(document.issuer)}, dated {date(document.effective)}</p>}
       {document && !canMakeRules(document.issuer) && <p className="mb-4 border-l-4 border-urgent bg-urgent/10 px-4 py-2">Not a valid rule. {bankName(document.issuer)} can't make rules for banks, so Clio ignores this document.</p>}
       {isAnotherBanks ? <p>This document belongs to another bank, so only that bank can read it.</p>
-        : <Loaded query={text}>{(answer) => <DocumentText text={answer.text} />}</Loaded>}
+        : <Loaded size="part" query={text}>{(answer) => <DocumentText text={answer.text} />}</Loaded>}
     </Dialog>
   );
 }

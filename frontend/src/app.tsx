@@ -2,6 +2,7 @@ import { Navigate, Route, Routes } from 'react-router';
 import { useSession } from './api/session.ts';
 import { CaseList } from './case/case-list.tsx';
 import { CasePage } from './case/case-page.tsx';
+import { Loading } from './components/loading.tsx';
 import { Shell } from './components/shell.tsx';
 import { ClosedDoor } from './pages/closed-door.tsx';
 import { ActivityPage } from './pages/admin/activity.tsx';
@@ -19,7 +20,7 @@ import { SignUp } from './pages/sign-up.tsx';
 /** Chooses what the signed-in person may open. The server checks the same again on every request. */
 export function App() {
   const { person, isPending, error } = useSession();
-  if (isPending) return <p role="status" className="p-8 text-muted">Opening Golden Hour…</p>;
+  if (isPending) return <Loading size="screen">Opening Golden Hour…</Loading>;
   if (error && !person) return <p role="alert" className="p-8">{error.message}</p>;
   if (!person) {
     return (

@@ -19,7 +19,7 @@ export function NoticesPage() {
       <div className="grid gap-10 lg:grid-cols-[1fr_22rem]">
         <div className="space-y-10">
           <Section title="Add a notice"><NoticeForm replaces={null} /></Section>
-          <Loaded query={useNotices()}>{(notices) => <NoticeLists notices={notices} />}</Loaded>
+          <Loaded size="part" query={useNotices()}>{(notices) => <NoticeLists notices={notices} />}</Loaded>
         </div>
         <aside className="flex h-fit gap-4 bg-panel p-5 cut">
           <ClioFace size={56} />

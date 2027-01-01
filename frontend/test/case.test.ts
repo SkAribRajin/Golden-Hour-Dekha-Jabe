@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { CaseView, MapMove, MapStop, StepView } from '../../backend/src/portal/shapes.ts';
-import { placeStops } from '../src/case/map-layout.ts';
+import { BOX, placeStops } from '../src/case/map-layout.ts';
 import { caseAt, momentsOf } from '../src/case/replay.ts';
 import { outcome, plain } from '../src/lib/words.ts';
 
@@ -32,7 +32,7 @@ test('twelve accounts in one column do not overlap', () => {
   const stops = [stop('v', 'BC-1', 'VICTIM'), ...Array.from({ length: 12 }, (_, i) => stop(`a${i}`, `NB-${i}`))];
   const moves = Array.from({ length: 12 }, (_, i) => move('v', `a${i}`, i));
   const ys = placeStops(stops, moves, moves).placed.slice(1).map((one) => one.y);
-  assert.ok(ys.every((y, i) => i === 0 || y - ys[i - 1]! > 84));
+  assert.ok(ys.every((y, i) => i === 0 || y - ys[i - 1]! > BOX.height));
 });
 
 test('a replay shows only what had happened by then', () => {

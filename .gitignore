@@ -1,0 +1,14 @@
+.env
+.env.*
+!.env.example
+node_modules/
+dist/
+.DS_Store
+private/
+.data/
+
+# Team-only files: planning notes, team reference, organisers' PDF
+NOTES.md
+FINAL-CONTEXT.md
+Problem-statement.pdf
+.neon

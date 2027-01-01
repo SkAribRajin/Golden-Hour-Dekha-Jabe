@@ -73,6 +73,18 @@
   &:active:not(:disabled) { transform: scale(0.98); }
 }
 
+/* The quiet layer behind every page. Only transforms move, and the grain stands still. */
+@keyframes drift-a { to { transform: translate(14vw, 10vh) scale(1.12); } }
+@keyframes drift-b { to { transform: translate(-12vw, -9vh) scale(0.92); } }
+
+/* The rulebook's small scenes. */
+@keyframes pop { from { transform: scale(0); } 70% { transform: scale(1.12); } }
+@keyframes grow { from { transform: scaleX(0); } }
+@keyframes slide-in { from { transform: translateX(-70px); opacity: 0; } }
+@keyframes stamp { from { transform: scale(2.2) rotate(-24deg); opacity: 0; } }
+@keyframes around { from { transform: rotate(0); } to { transform: rotate(360deg); } }
+@keyframes lift { from { transform: none; } to { transform: translateY(-16px) rotate(-14deg); } }
+
 /* Clio's walk. Two steps take half a second, and one walk along the bar takes 2.6 seconds. */
 @keyframes walk-along { from { transform: none; opacity: 0; } 6%, 94% { opacity: 1; } to { transform: translateX(100%); opacity: 0; } }
 @keyframes fill-up { from { transform: scaleX(0.04); opacity: 1; } 94% { opacity: 1; } to { transform: scaleX(1); opacity: 0; } }
@@ -81,6 +93,24 @@
 @keyframes wag { from { transform: rotate(-7deg); } to { transform: rotate(9deg); } }
 @keyframes blink { 0%, 92%, 100% { transform: none; } 96% { transform: scaleY(0.1); } }
 @layer components {
+  .ambient { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+  .ambient-light { position: absolute; width: 70vmax; height: 70vmax; opacity: 0.16; will-change: transform; }
+  .ambient-a { top: -30vmax; left: -18vmax; background: radial-gradient(closest-side, var(--color-clio), transparent); animation: drift-a 23s ease-in-out infinite alternate; }
+  .ambient-b { right: -22vmax; bottom: -34vmax; background: radial-gradient(closest-side, #4f6fb8, transparent); animation: drift-b 19s ease-in-out infinite alternate; }
+  .ambient-pointer { position: absolute; top: -260px; left: -260px; width: 520px; height: 520px; opacity: 0.12; background: radial-gradient(closest-side, var(--color-clio), transparent); will-change: transform; }
+  .ambient-grain { position: absolute; inset: 0; opacity: 0.028; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
+  .ambient[data-paused] * { animation-play-state: paused; }
+
+  .scene * { transform-box: fill-box; transform-origin: center; }
+  .scene-pop { animation: pop var(--motion-slow) var(--ease-decel) calc(300ms + var(--i, 0) * 350ms) backwards; }
+  .scene-in { animation: slide-in var(--motion-slow) var(--ease-decel) calc(var(--i, 0) * 350ms) backwards; }
+  .scene .scene-grow { transform-origin: left; animation: grow 1.4s var(--ease-decel) 300ms backwards; }
+  .scene-stamp { animation: stamp var(--motion-slow) var(--ease-decel) calc(700ms + var(--i, 0) * 500ms) backwards; }
+  .scene .scene-hand { transform-box: view-box; transform-origin: 240px 150px; animation: around 6s linear infinite; }
+  .scene .scene-lift { transform-origin: right bottom; animation: lift 700ms var(--ease-decel) 900ms both; }
+  /* Fills while a slide is shown. When it is full, the next slide comes. */
+  .slide-time { transform-origin: left; animation: grow 9s linear; }
+  .slide-time[data-paused] { animation-play-state: paused; }
   /* A faint grid, like the city's streets seen from above. */
   .map-ground { background: radial-gradient(circle, var(--color-line) 1px, transparent 1.2px) 0 0 / 22px 22px var(--color-panel); }
   /* A quick answer needs no loading sign, so it waits a moment. */

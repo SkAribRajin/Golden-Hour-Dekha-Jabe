@@ -156,3 +156,12 @@ export interface CostView {
   byModel: { name: string; cost: number; calls: number }[];
 }
 export interface Overview { run: RunView | null; live: RunView[]; cases: number; openCases: number; urgent: number; money: Money; failures: number; costUsd: number; questions: number }
+
+/** One way to freeze money at a bank, as our code applies it. Amounts are in Taka, and null means that the bank states no limit. */
+export interface FreezeRuleView {
+  kind: 'PERMANENT' | 'TEMPORARY'; basis: string; proof: string[]; quotes: string[];
+  policeReportAbove: number | null; approvalAbove: number | null; maxPerRequest: number | null; oneRequestPerAccount: boolean;
+  lastsMinutes: number | null; confirmPoliceReportAbove: number | null; nightChannel: { from: string; to: string } | null;
+}
+/** `card` is null while a bank's documents have not been read yet. */
+export interface RulebookEntry { bank: string; card: { freezeRules: FreezeRuleView[]; releaseProof: string[]; releaseConditions: string[]; releaseBasis: string } | null }

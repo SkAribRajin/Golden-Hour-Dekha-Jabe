@@ -13,7 +13,7 @@ import { Wordmark } from './wordmark.tsx';
 const PAGES: Record<Area['name'], { path: string; label: string }[]> = {
   admin: [
     { path: 'overview', label: 'Overview' }, { path: 'banks', label: 'Banks' }, { path: 'cases', label: 'Cases' }, { path: 'activity', label: 'Activity' },
-    { path: 'failures', label: 'Failures' }, { path: 'cost', label: 'AI cost' }, { path: 'documents', label: 'Documents' },
+    { path: 'failures', label: 'Failures' }, { path: 'cost', label: 'AI cost' }, { path: 'rulebook', label: 'Rulebook' }, { path: 'documents', label: 'Documents' },
   ],
   bank: [
     { path: 'cases', label: 'Cases' }, { path: 'freezes', label: 'Freezes' }, { path: 'questions', label: 'Questions' },

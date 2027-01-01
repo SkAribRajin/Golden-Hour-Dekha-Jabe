@@ -12,6 +12,7 @@ import { CaseRecords } from './case-records.ts';
 import { CaseService } from './case-service.ts';
 import { findPerson, fromOurSite, only } from './guard.ts';
 import { LibraryService } from './library-service.ts';
+import type { RulebookEntry } from './shapes.ts';
 import type { Viewer } from './visibility.ts';
 
 const runFilter = z.object({ run: z.coerce.number().int().positive().optional() });
@@ -26,8 +27,11 @@ const correctionBody = z.object({
 });
 const accessBody = z.object({ status: z.enum(['ACTIVE', 'SUSPENDED']) });
 
+/** The rules a bank has now, without the changes that belong to one run. */
+export type RulesOf = (bank: string) => Promise<NonNullable<RulebookEntry['card']>>;
+
 /** Everything under /api: sign-in for all, one group for the admin and one for bank officers. */
-export function portal(db: Database, accounts: AccountStore, corrections: CorrectionStore, secureCookies: boolean) {
+export function portal(db: Database, accounts: AccountStore, corrections: CorrectionStore, secureCookies: boolean, rulesOf: RulesOf) {
   const cases = new CaseService(new CaseRecords(db), corrections);
   const library = new LibraryService(db);
   const admin = new AdminService(db, cases, accounts);
@@ -58,6 +62,7 @@ export function portal(db: Database, accounts: AccountStore, corrections: Correc
     group.get('/overview', (request) => admin.overview(runFilter.parse(request.query).run));
     group.get('/banks', () => admin.banks());
     group.get('/log', () => accounts.recentLog());
+    group.get('/rules', (): Promise<RulebookEntry[]> => Promise.all(Object.keys(BANK_NAMES).map(async (bank) => ({ bank, card: await rulesOf(bank).catch(() => null) }))));
     group.get('/failures', (request) => admin.failures(runFilter.parse(request.query).run));
     group.get('/costs', (request) => admin.costs(runFilter.parse(request.query).run));
     group.get('/activity', (request) => {

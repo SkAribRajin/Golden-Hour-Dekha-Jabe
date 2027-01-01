@@ -44,7 +44,7 @@ const server = buildServer({
 });
 const accounts = new AccountStore(db);
 if (config.admin) await accounts.saveAdmin(config.admin.email, config.admin.password);
-await server.register(portal(db, accounts, corrections, config.isOnline), { prefix: '/api' });
+await server.register(portal(db, accounts, corrections, config.isOnline, (bank) => rules.forBank(bank, null, new Date())), { prefix: '/api' });
 await site(server);
 await server.listen({ port: config.port, host: '0.0.0.0' });
 console.log(`Listening on port ${config.port}, database: ${config.databaseUrl ? 'Postgres' : 'local folder'}`);

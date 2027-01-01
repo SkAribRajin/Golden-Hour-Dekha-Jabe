@@ -23,7 +23,10 @@ async function setUp() {
   const server = Fastify();
   const routes: { method: string; url: string }[] = [];
   server.addHook('onRoute', ({ method, url }) => void routes.push(...[method].flat().filter((m) => m !== 'HEAD').map((m) => ({ method: m, url }))));
-  await server.register(portal(db, accounts, new CorrectionStore(db), false), { prefix: '/api' });
+  await server.register(portal(db, accounts, new CorrectionStore(db), false, async (bank) => {
+    if (bank === 'SKY') throw new Error('not read yet');
+    return { freezeRules: [], releaseProof: [], releaseConditions: [], releaseBasis: `${bank}-1` };
+  }), { prefix: '/api' });
 
   const run = await new EventStore(db, 'http://city').save({ run_id: 'R-1', n: 1, at: AT, kind: 'BANK_JOINED', bank: 'BCB', token: TOKEN });
   const store = new CaseStore(db);
@@ -174,4 +177,10 @@ test('attention: each reason starts exactly at its limit', () => {
   assert.deepEqual(kinds({ exposed: [{ account: 'NB-1', amount: 1 }] }), ['URGENT']);
   assert.deepEqual(kinds({ verdict: 'UNSURE' }), ['UNSURE']);
   assert.deepEqual(kinds({ unsure: ['who owns it'], hasFailedMessage: true }), ['NEEDS_PERSON', 'UNSURE']);
+});
+
+test('the rulebook shows every bank, also when one bank has not been read yet', async () => {
+  const { call, admin } = await setUp();
+  const rules = (await call('GET', '/api/admin/rules', admin)).json() as { bank: string; card: { releaseBasis: string } | null }[];
+  assert.deepEqual(rules.map(({ bank, card }) => [bank, card?.releaseBasis]), [['BCB', 'BCB-1'], ['DOEL', 'DOEL-1'], ['NEON', 'NEON-1'], ['OHB', 'OHB-1'], ['SKY', undefined]]);
 });

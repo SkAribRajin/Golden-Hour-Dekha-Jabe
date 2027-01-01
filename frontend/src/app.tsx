@@ -9,6 +9,7 @@ import { ActivityPage } from './pages/admin/activity.tsx';
 import { BanksPage } from './pages/admin/banks.tsx';
 import { CostPage } from './pages/admin/cost.tsx';
 import { FailuresPage } from './pages/admin/failures.tsx';
+import { RulebookPage } from './pages/admin/rulebook.tsx';
 import { OverviewPage } from './pages/admin/overview.tsx';
 import { NoticesPage } from './pages/bank/notices.tsx';
 import { DocumentsPage } from './pages/shared/documents.tsx';
@@ -47,6 +48,7 @@ function AdminPages() {
         <Route path="failures" element={<FailuresPage />} />
         <Route path="cost" element={<CostPage />} />
         <Route path="questions" element={<QuestionsPage />} />
+        <Route path="rulebook" element={<RulebookPage />} />
         <Route path="documents" element={<DocumentsPage />} />
       </Route>
       <Route path="*" element={<Navigate to="/admin/overview" replace />} />

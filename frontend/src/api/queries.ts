@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
-  ActivityRow, BankRow, CaseRow, CaseView, CostView, DocumentView, Failure, FreezeView, NoticeView, Overview, PortalLogEntry, QuestionView, RunView,
+  ActivityRow, BankRow, CaseRow, CaseView, CostView, DocumentView, Failure, FreezeView, NoticeView, Overview, PortalLogEntry, QuestionView, RulebookEntry, RunView,
 } from '../../../backend/src/portal/shapes.ts';
 import { useArea } from '../lib/area.tsx';
 import { minutesBetween } from '../lib/format.ts';
@@ -69,6 +69,7 @@ export const useDocuments = () => useData<DocumentView[]>(`/${useArea().name}/do
 export const useDocumentText = (id: string) => useData<{ text: string }>(`/${useArea().name}/documents/${encodeURIComponent(id)}`, false);
 export const useNotices = () => useData<NoticeView[]>('/bank/notices', QUIET_MS);
 export const useBanks = () => useLive<BankRow[]>('/admin/banks');
+export const useRulebook = () => useData<RulebookEntry[]>('/admin/rules', false);
 export const usePortalLog = () => useLive<PortalLogEntry[]>('/admin/log');
 
 /** Sends a change, then reads everything on the screen again. */

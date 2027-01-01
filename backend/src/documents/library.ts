@@ -44,14 +44,21 @@ export class DocumentLibrary {
 
   /** Documents that count: from an office that can make rules, already in force, not replaced and not withdrawn. */
   async inForce(issuers: string[], runId: number | null, cityDate: Date): Promise<BankDocument[]> {
+    const today = dhakaDate(cityDate);
+    return (await this.issued(issuers, runId, cityDate)).filter((document) => document.effective <= today);
+  }
+
+  /** Also includes changes that are announced but have not started. Good for answering questions, never for freeze rules. */
+  async issued(issuers: string[], runId: number | null, cityDate: Date): Promise<BankDocument[]> {
+    const today = dhakaDate(cityDate);
     const allowed = issuers.filter((issuer) => RULE_MAKERS.includes(issuer));
     const rows = await this.db.query(
       `SELECT doc_id, issuer, title, to_char(effective, 'YYYY-MM-DD') AS effective, replaces, body FROM documents d
-       WHERE issuer = ANY($1) AND (run_id IS NULL OR run_id = $2) AND effective <= $3
+       WHERE issuer = ANY($1) AND (run_id IS NULL OR run_id = $2) AND issued <= $3
          AND NOT EXISTS (SELECT 1 FROM withdrawn_documents w WHERE w.run_id = $2 AND w.doc_id = d.doc_id)
        ORDER BY effective DESC, doc_id`,
-      [allowed, runId, dhakaDate(cityDate)]);
-    const replaced = new Set(rows.map((row) => row.replaces));
+      [allowed, runId, today]);
+    const replaced = new Set(rows.filter((row) => row.effective <= today).map((row) => row.replaces));
     return rows.filter((row) => !replaced.has(row.doc_id)).map((row) => ({
       id: row.doc_id, issuer: row.issuer, title: row.title, effective: row.effective, replaces: row.replaces, body: row.body,
     }));

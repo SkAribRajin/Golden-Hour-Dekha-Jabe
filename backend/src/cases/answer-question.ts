@@ -19,6 +19,7 @@ words with English letters, ENGLISH in English. Be friendly and short, 1 to 4 se
 - Use only the documents, notices and account records given. If they don't answer the question, say so and suggest the bank's
   branch or helpline. Never guess a number, date or rule.
 - A notice is newer than the documents. When they differ, follow the notice. Check dates against "now".
+- A document with a later "effective" date is announced but has not started. Say from which date it applies.
 - accessDenied: the customer asked about an account they don't own. Share nothing about it, not even whether it exists or its
   owner's name. Say that the owner can ask through their own bank, and that anyone may report a theft.
 - Spam, advertising or nonsense: reply in one polite sentence that this is the bank's help line, and ask how you can help.
@@ -72,7 +73,7 @@ async function readOwnAccount(tools: Tools, context: RunContext, message: Custom
 
 /** First picks documents by title, then reads only those. Sending the whole library each time would cost far more. */
 async function chooseDocuments(tools: Tools, context: RunContext, message: CustomerMessage, reading: Reading) {
-  const library = await tools.library.inForce([message.bank, 'CITY'], context.run.id, context.clock.now());
+  const library = await tools.library.issued([message.bank, 'CITY'], context.run.id, context.clock.now());
   const ids = new Set(library.map((document) => document.id));
   const { documents } = await tools.ai.ask({
     task: 'choose documents', care: 'quick', answer: choiceSchema,

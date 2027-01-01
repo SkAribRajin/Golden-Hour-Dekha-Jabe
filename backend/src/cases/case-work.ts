@@ -64,14 +64,15 @@ export class CaseWork {
   async ask(info: Info, reason: string): Promise<CallerAnswer | null> {
     const name = `ask ${info}`;
     const isNew = (await this.tools.actions.history(this.target.id, name)).length === 0;
+    const answerTitle = `Caller's answer: ${info}`;
     if (isNew) await this.step({ actor: 'CODE', title: `Asked the caller: ${info}`, result: 'Waiting for the answer', reason });
     const first = await this.act<CallerAnswer>(name, { type: 'ASK_CALLER', info, message_id: this.message.id });
     const answer = first.status === 'LATER' ? await this.lateAnswer(info) : first;
     const found = answer?.status === 'AVAILABLE' ? answer : null;
-    if (isNew) {
+    if (!(await this.tools.cases.hasStep(this.runId, this.message.id, answerTitle))) {
+      const text = info === 'ONE_TIME_CODE' ? 'Sent a code (not kept in our records)' : found?.text || 'Sent a file';
       await this.step({
-        actor: 'CITY', title: `Caller's answer: ${info}`,
-        result: found ? found.text || 'Sent a file' : 'The caller does not have it',
+        actor: 'CITY', title: answerTitle, result: found ? text : 'The caller does not have it',
         evidence: [found?.evidence_id, ...(found?.attachments ?? []).map((file) => file.id)].filter((id) => id !== undefined),
       });
     }

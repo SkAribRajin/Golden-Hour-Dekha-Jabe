@@ -27,6 +27,8 @@ To the customer:
 - Say what was done, what was not possible, and what they can do next. Be honest when money could not be saved.
 - Never name other people or other people's accounts. A freeze is not a refund: the banks return the money later.
 - Never accuse the customer of lying. Say what the records show.
+- RELEASE_REFUSED: say that the records do not support the request, and that they can bring proof of where the money came from to
+  their bank. Never mention a theft report, a victim or an investigation, and do not promise that the money will come back.
 - When mayShareDetails is false, say only that the report was received and handled, and that the account owner should contact
   their own bank. Give no names, amounts, balances, accounts or transfers.
 To the bank: name accounts, amounts and document ids exactly. Say what is uncertain.`;
@@ -65,10 +67,14 @@ function writeClosing(work: CaseWork, facts: ClosingFacts): Promise<z.infer<type
   });
 }
 
+/** A small model sometimes slips in a letter from another language. */
+const OTHER_SCRIPT = /[^\p{Script=Latin}\p{Script=Bengali}\p{Script=Common}\p{Script=Inherited}]/u;
+
 export function problemsForCustomer(text: string, facts: Pick<ClosingFacts, 'mayShareDetails' | 'ownAccounts'>, allowed: Set<number>): string[] {
   const numbers = [...numbersIn(text)];
   const accounts = (text.match(/\b(?:BC|DW|NB|OH|SK)-\d+/g) ?? []).filter((id) => !facts.ownAccounts.includes(id));
   return [
+    ...(OTHER_SCRIPT.test(text) ? ['messageToCaller: use only Bangla or English letters'] : []),
     ...numbers.filter((n) => !allowed.has(n)).map((n) => `messageToCaller: ${n} is not in the information`),
     ...accounts.map((id) => `messageToCaller: must not name the account ${id}`),
     ...(!facts.mayShareDetails && numbers.length > 0 ? ['messageToCaller: must not contain amounts'] : []),

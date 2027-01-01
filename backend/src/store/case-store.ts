@@ -165,6 +165,10 @@ export class CaseStore {
       [caseId, JSON.stringify(redactPhones(judgement)), JSON.stringify(redactPhones(judgement.unsureAbout))]);
   }
 
+  async hasStep(runId: number, messageId: string, title: string): Promise<boolean> {
+    return (await this.db.query('SELECT 1 FROM steps WHERE run_id = $1 AND message_id = $2 AND title = $3 LIMIT 1', [runId, messageId, title])).length > 0;
+  }
+
   async addStep(runId: number, messageId: string, step: Step): Promise<void> {
     const safe = redactPhones(step);
     await this.db.query(

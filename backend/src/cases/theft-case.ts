@@ -41,12 +41,12 @@ export class TheftCase {
     const payments = await this.findPayments();
     if (payments.length === 0) return this.closeWithoutPayment();
     const keeper = new FreezeKeeper(this.work, payments, this.statement.then((answer) => answer?.id ?? null));
-    await keeper.recover();
     this.judgement = await this.work.tools.cases.savedJudgement(this.work.target.id);
 
     for (;;) {
       // Near the end there is no time to look again. An open case counts for nothing, so closing comes first.
       if (this.trail && this.judgement && this.isLastChance()) return this.close(payments, keeper);
+      await keeper.recover();
       await this.look(payments);
       const verdict = this.judgement!.verdict;
       if (verdict === 'NOT_THEFT' && this.judgement!.heardCustomer) {

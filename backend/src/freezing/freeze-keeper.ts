@@ -38,12 +38,12 @@ export class FreezeKeeper {
     this.statement = statement;
   }
 
-  /** After a restart: save freezes whose answer arrived just before we stopped. */
+  /** Saves freezes that a bank accepted while we were down. Without this, we would take our own freeze for someone else's. */
   async recover(): Promise<void> {
     for (const { body, result } of await this.work.tools.actions.history(this.work.target.id, 'freeze ')) {
-      if (body.type !== 'REQUEST_FREEZE' || !isAccepted(result)) continue;
+      if (body.type !== 'REQUEST_FREEZE' || !isAccepted(result) || this.busy.has(body.account_id)) continue;
       const known = await this.work.tools.freezes.find(this.work.runId, result.freeze_id);
-      if (!known) await this.saveFreeze(body.account_id, body.basis, body.evidence, result.freeze_id);
+      if (!known) await this.recordAccepted(body.account_id, body.basis, body.evidence, result.freeze_id);
     }
   }
 
@@ -172,14 +172,7 @@ export class FreezeKeeper {
   private async handleAnswer(
     result: FreezeResult, accountId: string, bank: string, amount: number, basis: string, evidence: string[], rule: FreezeRule | null,
   ): Promise<void> {
-    if (isAccepted(result)) {
-      const freeze = await this.saveFreeze(accountId, basis, evidence, result.freeze_id);
-      await this.work.step({
-        actor: 'CITY', title: `${bankName(bank)} froze the money`, evidence: [result.freeze_id], documents: [basis],
-        result: `${freeze.amount} Tk in ${accountId}, ${freeze.kind.toLowerCase()}${freeze.kind === 'TEMPORARY' ? '. It must be confirmed before it ends' : ''}`,
-      });
-      return;
-    }
+    if (isAccepted(result)) return this.recordAccepted(accountId, basis, evidence, result.freeze_id);
     await this.work.step({
       actor: 'CITY', title: `${bankName(bank)} refused the freeze`, result: `${amount} Tk in ${accountId}: ${result.reason}`, documents: [basis], failed: true,
       reason: result.reason ? NEXT_MOVE[result.reason] : undefined,
@@ -192,6 +185,14 @@ export class FreezeKeeper {
     }
     if (result.reason === 'DUPLICATE_REQUEST') await this.giveUp(accountId, 'The bank takes no second request for this account in this case');
     if (result.reason === 'OVER_LIMIT' && rule?.maxPerRequest === null) await this.giveUp(accountId, 'The amount is above a limit that the documents do not state');
+  }
+
+  private async recordAccepted(accountId: string, basis: string, evidence: string[], freezeId: string): Promise<void> {
+    const freeze = await this.saveFreeze(accountId, basis, evidence, freezeId);
+    await this.work.step({
+      actor: 'CITY', title: `${bankName(freeze.bank)} froze the money`, evidence: [freezeId], documents: [basis],
+      result: `${freeze.amount} Tk in ${accountId}, ${freeze.kind.toLowerCase()}${freeze.kind === 'TEMPORARY' ? '. It must be confirmed before it ends' : ''}`,
+    });
   }
 
   /** Believes the city's record of the freeze over the document that allowed it. */
@@ -257,7 +258,10 @@ export class FreezeKeeper {
 
   private async confirm(freeze: SavedFreeze, basis: string): Promise<void> {
     const { tools, runId } = this.work;
-    const tries = (await tools.actions.history(this.work.target.id, `confirm ${freeze.freezeId} `)).filter((action) => action.result).length;
+    const earlier = (await tools.actions.history(this.work.target.id, `confirm ${freeze.freezeId} `)).filter((action) => action.result);
+    const alreadyConfirmed = earlier.some(({ body, result }) => body.type === 'CONFIRM_FREEZE' && body.basis === basis && (result as FreezeResult).status === 'ACCEPTED');
+    if (alreadyConfirmed) return tools.freezes.confirm(runId, freeze.freezeId, basis);
+    const tries = earlier.length;
     if (tries >= 3) throw new Error(`${bankName(freeze.bank)} did not confirm ${freeze.freezeId} after ${tries} tries`);
     const evidence = [...freeze.trace, freeze.accountId, ...((await this.statementNow()) ?? []), ...(this.policeFileId ? [this.policeFileId] : [])];
     const result = await this.work.act<FreezeResult>(`confirm ${freeze.freezeId} #${tries + 1}`, { type: 'CONFIRM_FREEZE', freeze_id: freeze.freezeId, basis, evidence });

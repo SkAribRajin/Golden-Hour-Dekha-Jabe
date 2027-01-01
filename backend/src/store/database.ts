@@ -17,14 +17,49 @@ export async function openDatabase(url: string | null, localFolder?: string): Pr
 }
 
 async function openPostgres(url: string): Promise<Database> {
-  const pool = new pg.Pool({ connectionString: url, max: 8, connectionTimeoutMillis: 10_000 });
+  const pool = new pg.Pool({ connectionString: url, max: 8, connectionTimeoutMillis: 10_000, idleTimeoutMillis: 120_000, keepAlive: true });
   // An idle connection can drop at any time. The pool replaces it, so this must not stop the server.
   pool.on('error', (error) => console.error('Database connection dropped:', error.message));
-  await pool.query(SCHEMA);
+  // The pool only listens to idle connections. One that is cut while in use would otherwise stop the server.
+  pool.on('connect', (client) => client.on('error', () => undefined));
+  await connect<pg.PoolClient>(pool).then((client) => client.query(SCHEMA).finally(() => client.release()));
   return {
-    query: async <T extends Row>(sql: string, params?: unknown[]) => (await pool.query(sql, params)).rows as T[],
+    query: async <T extends Row>(sql: string, params?: unknown[]) => {
+      const client = await connect<pg.PoolClient>(pool);
+      let failure: Error | undefined;
+      try {
+        return (await client.query(sql, params)).rows as T[];
+      } catch (error) {
+        failure = error as Error;
+        throw error;
+      } finally {
+        // A connection that broke must not be used again. A wrong query does not break it.
+        const isOnlyWrong = failure instanceof pg.DatabaseError && failure.severity !== 'FATAL';
+        client.release(failure && !isOnlyWrong ? failure : undefined);
+      }
+    },
     close: () => pool.end(),
   };
+}
+
+const NETWORK_DOWN = new Set(['ENOTFOUND', 'EAI_AGAIN', 'ECONNREFUSED', 'ENETUNREACH', 'EHOSTUNREACH', 'EADDRNOTAVAIL', 'ENETDOWN', 'ETIMEDOUT']);
+const KEEP_TRYING_MS = 20_000;
+const PAUSE_MS = 300;
+
+/**
+ * The network can drop for a few seconds, and then thieves win time if a case has to start again.
+ * Trying again is safe here: without a connection, nothing was sent, so nothing can be saved twice.
+ */
+export async function connect<T>(pool: { connect(): Promise<T> }, keepTryingMs = KEEP_TRYING_MS): Promise<T> {
+  const giveUpAt = Date.now() + keepTryingMs;
+  for (;;) {
+    try {
+      return await pool.connect();
+    } catch (error) {
+      if (!NETWORK_DOWN.has((error as NodeJS.ErrnoException).code ?? '') || Date.now() >= giveUpAt) throw error;
+      await new Promise((resolve) => setTimeout(resolve, PAUSE_MS));
+    }
+  }
 }
 
 async function openLocal(folder?: string): Promise<Database> {

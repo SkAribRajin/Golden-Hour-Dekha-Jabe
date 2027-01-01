@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { AiUnavailableError } from '../ai/ai-client.ts';
 import type { CityFile, Transfer } from '../city/records.ts';
 import type { CaseWork } from './case-work.ts';
 
@@ -11,7 +12,26 @@ const reportSchema = z.object({
 
 export type PoliceReport = z.infer<typeof reportSchema>;
 
+/** After this, a bank has no time to confirm the freeze. */
+const TOO_LATE_MINUTES = 3;
+
+/** An overloaded AI usually comes back soon, and without this report a large freeze runs out. So we keep trying. */
 export async function readPoliceReport(work: CaseWork, file: CityFile): Promise<PoliceReport> {
+  const { clock, news } = work.context;
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await readOnce(work, file);
+    } catch (error) {
+      if (!(error instanceof AiUnavailableError) || clock.minutesLeft() <= TOO_LATE_MINUTES) throw error;
+      if (attempt === 1) {
+        await work.step({ actor: 'AI', title: 'Could not read the police report yet', result: 'Trying again every minute', reason: error.message, failed: true });
+      }
+      await news.wait(clock.realMs(1));
+    }
+  }
+}
+
+async function readOnce(work: CaseWork, file: CityFile): Promise<PoliceReport> {
   const pdf = await work.tools.city.readFile(work.context.run.cityRunId, file.id);
   return work.tools.ai.ask({
     task: 'read police report', care: 'quick', answer: reportSchema, input: { fileName: file.name },

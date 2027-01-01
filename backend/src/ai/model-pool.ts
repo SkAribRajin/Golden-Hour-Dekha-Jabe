@@ -9,6 +9,8 @@ export interface Slot {
 }
 
 const MINUTE = 60_000;
+/** An overload usually passes quickly, and a minute is more than six city minutes. */
+const OVERLOAD_REST = 10_000;
 
 /** Chooses which model and key to use next, and rests the ones that failed. */
 export class ModelPool {
@@ -53,5 +55,5 @@ function isModelTrouble(error: ProviderError): boolean {
 
 function restTime(error: ProviderError): number {
   if (error.dailyLimit || error.status === 401 || error.status === 403) return 60 * MINUTE;
-  return MINUTE;
+  return error.status !== null && error.status >= 500 ? OVERLOAD_REST : MINUTE;
 }

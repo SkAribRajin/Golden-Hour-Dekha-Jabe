@@ -72,7 +72,8 @@ export async function handleRelease(work: CaseWork, frozen: FrozenMoney): Promis
   const evidence = [account.account_id, ...payments.map((payment) => payment.ref), ...(story?.evidence_id ? [story.evidence_id] : [])];
   const refusal = decision.decision === 'RELEASE' ? await release(work, frozen, decision, evidence) : 'The records do not show that the freeze was a mistake';
   await closeCase(work, {
-    ownAccounts: base.ownAccounts, evidence, outcome: refusal ? 'RELEASE_REFUSED' : 'RELEASED', mayShareDetails: !reading.forSomeoneElse,
+    // Whoever gets here owns the account or passed the identity check.
+    ownAccounts: [...base.ownAccounts, account.account_id], evidence, outcome: refusal ? 'RELEASE_REFUSED' : 'RELEASED', mayShareDetails: true,
     reason: decision.reason, unsureAbout: decision.unsureAbout,
     whatHappened: [
       `Freeze ${freeze.freeze_id} of ${freeze.amount} Tk in ${account.account_id} at ${bankName(account.bank)}`,

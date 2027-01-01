@@ -84,20 +84,28 @@ export class TheftCase {
       for (const info of ['TRANSACTION_ID', 'AMOUNT_AND_TIME', 'PAYMENT_PROOF'] as const) {
         const answer = await this.work.ask(info, 'The message does not say which payment was stolen');
         if (!answer) continue;
-        refs = [...new Set((answer.text ?? '').match(/TX-\d+/g) ?? [])];
+        refs = await this.paymentsTheyMayReport((answer.text ?? '').match(/TX-\d+/g) ?? [], records);
         if (refs.length === 0) {
           answers.push(`${info}: ${answer.text}`);
           const files = await Promise.all((answer.attachments ?? []).map(async (file) => ({
             id: file.id, pdfBase64: (await tools.city.readFile(context.run.cityRunId, file.id)).toString('base64'),
           })));
           const again = await readMessage(tools.ai, this.work.runId, { ...message, text: `${message.text}\n\nLater answers:\n${answers.join('\n')}` }, records, [], files);
-          refs = again.reportedPayments;
+          refs = await this.paymentsTheyMayReport(again.reportedPayments, records);
         }
         if (refs.length > 0) break;
       }
       await tools.cases.savePayments(this.work.target.id, refs);
     }
     return (await Promise.all(refs.map((ref) => records.transfer(ref)))).filter((transfer) => transfer !== null);
+  }
+
+  /** Callers mistype ids. An id counts only if that payment exists and left an account the report is about. */
+  private async paymentsTheyMayReport(refs: string[], records: BankRecords): Promise<string[]> {
+    const { message, reading } = this.work;
+    const found = await Promise.all([...new Set(refs)].map((ref) => records.transfer(ref)));
+    return found.filter((transfer) => transfer !== null)
+      .filter((transfer) => reading.forSomeoneElse || message.customer.accounts.includes(transfer.from_account)).map((transfer) => transfer.ref);
   }
 
   /** Follows the money again when something may have changed, and judges when there is something new to judge. */

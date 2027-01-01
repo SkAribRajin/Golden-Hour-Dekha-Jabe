@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { Outcome } from '../city/records.ts';
+import type { Reading } from '../investigation/read-message.ts';
 import type { CaseWork } from './case-work.ts';
 
 const closingSchema = z.object({
@@ -25,7 +26,7 @@ const INSTRUCTIONS = `You write the final messages for a fraud case. Use only th
 To the customer:
 - Write in the given language: BANGLA in Bangla script, BANGLISH in Bangla words with English letters, ENGLISH in English.
 - Say what was done, what was not possible, and what they can do next. Be honest when money could not be saved.
-- Never name other people or other people's accounts. A freeze is not a refund: the banks return the money later.
+- Never name other people or other people's accounts. A freeze is not a refund, so never promise that or when the money comes back.
 - Never accuse the customer of lying. Say what the records show.
 - RELEASE_REFUSED: say that the records do not support the request, and that they can bring proof of where the money came from to
   their bank. Never mention a theft report, a victim or an investigation, and do not promise that the money will come back.
@@ -60,7 +61,7 @@ function writeClosing(work: CaseWork, facts: ClosingFacts): Promise<z.infer<type
     task: 'write closing', care: 'quick', system: INSTRUCTIONS, answer: closingSchema,
     input: { language: work.reading.language, customer: work.message.customer.name, ...facts },
     findProblems: ({ messageToCaller, reportToBank }) => [
-      ...problemsForCustomer(messageToCaller, facts, allowed),
+      ...problemsForCustomer(messageToCaller, facts, allowed, work.reading.language),
       ...[...numbersIn(reportToBank)].filter((n) => !allowed.has(n)).map((n) => `reportToBank: ${n} is not in the information`),
     ],
     runId: work.runId, messageId: work.message.id,
@@ -69,12 +70,16 @@ function writeClosing(work: CaseWork, facts: ClosingFacts): Promise<z.infer<type
 
 /** A small model sometimes slips in a letter from another language. */
 const OTHER_SCRIPT = /[^\p{Script=Latin}\p{Script=Bengali}\p{Script=Common}\p{Script=Inherited}]/u;
+const BANGLA_LETTERS = /\p{Script=Bengali}/u;
 
-export function problemsForCustomer(text: string, facts: Pick<ClosingFacts, 'mayShareDetails' | 'ownAccounts'>, allowed: Set<number>): string[] {
+export function problemsForCustomer(
+  text: string, facts: Pick<ClosingFacts, 'mayShareDetails' | 'ownAccounts'>, allowed: Set<number>, language?: Reading['language'],
+): string[] {
   const numbers = [...numbersIn(text)];
   const accounts = (text.match(/\b(?:BC|DW|NB|OH|SK)-\d+/g) ?? []).filter((id) => !facts.ownAccounts.includes(id));
   return [
     ...(OTHER_SCRIPT.test(text) ? ['messageToCaller: use only Bangla or English letters'] : []),
+    ...(language && language !== 'BANGLA' && BANGLA_LETTERS.test(text) ? [`messageToCaller: the language is ${language}, so use only English letters`] : []),
     ...numbers.filter((n) => !allowed.has(n)).map((n) => `messageToCaller: ${n} is not in the information`),
     ...accounts.map((id) => `messageToCaller: must not name the account ${id}`),
     ...(!facts.mayShareDetails && numbers.length > 0 ? ['messageToCaller: must not contain amounts'] : []),

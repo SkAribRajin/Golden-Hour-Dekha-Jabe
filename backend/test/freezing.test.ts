@@ -49,6 +49,7 @@ test('a message to a customer can not invent amounts, name other accounts or lea
   assert.deepEqual(problemsForCustomer('20,000 Tk from NB-1 is frozen', mine, new Set([20_000])), []);
   assert.deepEqual(problemsForCustomer('আপনার ২০,০০০ টাকা ফ্রিজ। ভালো থাকবেন।', mine, new Set([20_000])), []);
   assert.equal(problemsForCustomer('offer ti shotي', mine, new Set()).length, 1);
+  assert.equal(problemsForCustomer('bank er sathe যোগাযোগ korun', mine, new Set(), 'BANGLISH').length, 1);
   assert.equal(problemsForCustomer('30,000 Tk went to BC-9', mine, new Set([20_000])).length, 2);
   assert.equal(problemsForCustomer('20000 Tk', { ...mine, mayShareDetails: false }, new Set([20_000])).length, 1);
 });

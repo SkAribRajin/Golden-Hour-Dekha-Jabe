@@ -42,7 +42,7 @@ export async function answerQuestion(tools: Tools, context: RunContext, message:
     task: 'answer question', care: 'quick', system: INSTRUCTIONS, answer: answerSchema, input,
     findProblems: (reply) => [
       ...reply.sources.filter((id) => !sources.has(id)).map((id) => `${id} is not one of the sources`),
-      ...problemsForCustomer(reply.answer, { mayShareDetails: !input.accessDenied, ownAccounts: message.customer.accounts }, allowed),
+      ...problemsForCustomer(reply.answer, { mayShareDetails: !input.accessDenied, ownAccounts: message.customer.accounts }, allowed, reading.language),
     ],
     runId, messageId: message.id,
   });

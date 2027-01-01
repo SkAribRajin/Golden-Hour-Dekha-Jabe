@@ -39,6 +39,8 @@ Work out what the writer wants. You do not decide who is right.
   equals a group of payments close together in time. Everyday small payments do not belong here.
 - Amounts can be in words: "20 hajar" is 20000, "1,30,000" is 130000, "2 lakh" is 200000.
 - sameMatterAs: only when the same event and the same victim are meant, for example a relative writing about it.
+- If the writer gives no payment id, amount, time, receiver or count, leave reportedPayments empty, even if one payment looks odd.
+  We will ask them. Freezing the wrong payment hurts an innocent person.
 - If something is not stated, say so. Never guess.`;
 
 /** AI job 1: turn a messy message into a clear request. Code checks every id it returns. */
@@ -60,6 +62,8 @@ export async function readMessage(
     files,
     answer: readingSchema,
     findProblems: (reading) => [
+      ...(reading.reportedPayments.length > 0 && !named && reading.claimedAmount === null && files.length === 0
+        ? ['reportedPayments: the message names no payment and no amount, so leave this empty'] : []),
       ...reading.reportedPayments.filter((id) => !knownPayments.has(id)).map((id) => `reportedPayments: ${id} is not in the input`),
       ...(reading.sameMatterAs !== null && !knownCases.has(reading.sameMatterAs) ? [`sameMatterAs: there is no open case ${reading.sameMatterAs}`] : []),
     ],

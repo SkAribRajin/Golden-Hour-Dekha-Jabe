@@ -37,7 +37,7 @@ export class LibraryService {
   /** The bank's own documents and the City Banking Office's. A change made during a run is marked with that run. */
   async documents(bank: string | null): Promise<DocumentView[]> {
     const rows = await this.db.query(
-      `SELECT d.doc_id, d.issuer, d.title, to_char(d.issued, 'YYYY-MM-DD') AS issued, to_char(d.effective, 'YYYY-MM-DD') AS effective, d.body, r.city_run_id,
+      `SELECT d.doc_id, d.issuer, d.title, to_char(d.issued, 'YYYY-MM-DD') AS issued, to_char(d.effective, 'YYYY-MM-DD') AS effective, r.city_run_id,
          d.effective > (now() AT TIME ZONE 'Asia/Dhaka')::date AS not_yet,
          (SELECT min(n.doc_id) FROM documents n WHERE n.replaces = d.doc_id AND n.run_id IS NULL AND n.effective <= (now() AT TIME ZONE 'Asia/Dhaka')::date) AS replaced_by,
          (SELECT string_agg(w.city_run_id, ', ' ORDER BY w.id DESC) FROM (SELECT x.city_run_id, x.id FROM withdrawn_documents y JOIN runs x ON x.id = y.run_id
@@ -46,11 +46,16 @@ export class LibraryService {
        WHERE d.id IN (SELECT max(id) FROM documents GROUP BY doc_id) AND ($1::text IS NULL OR d.issuer IN ($1, 'CITY'))
        ORDER BY d.issuer = 'CITY', d.effective DESC, d.doc_id`, [bank]);
     return rows.map((row) => ({
-      id: row.doc_id, issuer: row.issuer, title: row.title, issued: row.issued, effective: row.effective, body: row.body,
+      id: row.doc_id, issuer: row.issuer, title: row.title, issued: row.issued, effective: row.effective,
       state: row.replaced_by ? 'REPLACED' : row.not_yet ? 'NOT_YET' : 'IN_FORCE',
       note: row.replaced_by ? `Replaced by ${row.replaced_by}` : row.withdrawn_in ? `Withdrawn during run ${row.withdrawn_in}, in force in other runs`
         : row.city_run_id ? `Issued during run ${row.city_run_id}` : null,
     }));
+  }
+
+  async documentText(bank: string | null, docId: string): Promise<{ text: string } | null> {
+    const row = (await this.db.query(`SELECT body FROM documents WHERE doc_id = $2 AND ($1::text IS NULL OR issuer IN ($1, 'CITY')) ORDER BY id DESC LIMIT 1`, [bank, docId]))[0];
+    return row ? { text: row.body } : null;
   }
 
   /** Messages that needed no case. */

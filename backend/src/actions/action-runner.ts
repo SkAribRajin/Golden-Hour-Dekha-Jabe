@@ -12,6 +12,14 @@ const LATE_RESULT_MINUTES = 0.5;
 export interface CaseRef {
   id: number;
   cityCaseId: string;
+  /** Told when a bank gives no clear answer, so that the officer can see it in the case. */
+  onTrouble?: (trouble: Trouble) => Promise<void>;
+}
+
+export interface Trouble {
+  title: string;
+  reason: string;
+  next: string;
 }
 
 /** The run ended, so nothing more can be done in it. */
@@ -79,6 +87,7 @@ export class ActionRunner {
         const mayHaveWorked = error instanceof UnknownOutcomeError || (error instanceof CityError && error.status === 504);
         if (!mayHaveWorked && !(error instanceof CityError && error.status === 503)) throw error;
         console.error(`Run ${context.run.cityRunId}: ${body.type} got no clear answer: ${(error as Error).message}`);
+        await target.onTrouble?.(describeTrouble(body, mayHaveWorked));
         if (mayHaveWorked && body.type === 'REQUEST_FREEZE') {
           const found = await this.findAtBank(context, target, body);
           if (found) {
@@ -126,4 +135,11 @@ export class ActionRunner {
   private async load(where: string, params: unknown[]): Promise<SavedAction> {
     return (await this.db.query<SavedAction>(`SELECT id, body, city_action_id, ready_at, result FROM actions WHERE ${where}`, params))[0]!;
   }
+}
+
+function describeTrouble(body: ActionBody, mayHaveWorked: boolean): Trouble {
+  const title = `The bank did not answer: ${body.type.toLowerCase().replaceAll('_', ' ')}${'account_id' in body ? ` for ${body.account_id}` : ''}`;
+  if (!mayHaveWorked) return { title, reason: 'The bank is down, so the request did not happen', next: 'Waiting a minute, then sending the same request again' };
+  if (body.type !== 'REQUEST_FREEZE') return { title, reason: 'We can not know whether it worked', next: 'Sending it again with the same key, which the city counts only once' };
+  return { title, reason: 'The freeze may or may not have worked', next: "Checking the bank's own list first, so the money is never frozen twice" };
 }

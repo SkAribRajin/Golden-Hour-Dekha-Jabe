@@ -16,6 +16,7 @@ import type { Viewer } from './visibility.ts';
 const runFilter = z.object({ run: z.coerce.number().int().positive().optional() });
 const activityFilter = runFilter.extend({ bank: z.string().optional(), actor: z.enum(['AI', 'CODE', 'CITY']).optional(), failed: z.literal('1').optional() });
 const idParam = z.object({ id: z.coerce.number().int().positive() });
+const docParam = z.object({ docId: z.string().max(40) });
 const bankParam = z.object({ bank: z.enum(Object.keys(BANK_NAMES) as [BankId, ...BankId[]]) });
 const noticeBody = z.object({ text: z.string().trim().min(3, 'Write the notice first').max(500, 'Use at most 500 characters') });
 const officerBody = z.object({ status: z.enum(['ACTIVE', 'REJECTED']) });
@@ -87,6 +88,8 @@ export function portal(db: Database, accounts: AccountStore, secureCookies: bool
     group.get('/freezes', (request) => cases.freezes(viewerOf(request), runFilter.parse(request.query).run));
     group.get('/questions', (request) => library.questions(viewerOf(request), runFilter.parse(request.query).run));
     group.get('/documents', (request) => library.documents(viewerOf(request).bank));
+    group.get('/documents/:docId', async (request, reply) =>
+      (await library.documentText(viewerOf(request).bank, docParam.parse(request.params).docId)) ?? missing(reply));
   }
 }
 

@@ -31,7 +31,9 @@ test('after a timeout we look at the bank\'s list, and never freeze the same mon
     },
     readAction: async () => ({ result: { requests: [{ account_id: 'NB-1', amount: 500, basis: 'DOC', ...FROZEN }] } }) as never,
   });
-  const result = await runner.perform(context, target, 'freeze NB-1 #1', FREEZE);
+  const troubles: string[] = [];
+  const result = await runner.perform(context, { ...target, onTrouble: async (trouble) => void troubles.push(trouble.reason) }, 'freeze NB-1 #1', FREEZE);
+  assert.deepEqual(troubles, ['The freeze may or may not have worked'], 'the officer sees what failed');
   assert.equal((result as typeof FROZEN).freeze_id, 'F-1');
   assert.deepEqual(sent, ['REQUEST_FREEZE', 'LIST_REQUESTS']);
 });

@@ -1,4 +1,4 @@
-import type { ActionRunner, CaseRef } from '../actions/action-runner.ts';
+import type { ActionRunner, CaseRef, Trouble } from '../actions/action-runner.ts';
 import type { AiClient } from '../ai/ai-client.ts';
 import type { CityClient } from '../city/client.ts';
 import type { ActionBody, ActionResult, CallerAnswer, Info } from '../city/records.ts';
@@ -57,7 +57,8 @@ export class CaseWork {
   }
 
   act<T extends ActionResult>(name: string, body: ActionBody): Promise<T> {
-    return this.tools.actions.perform<T>(this.context, this.target, name, body);
+    const onTrouble = ({ title, reason, next }: Trouble) => this.step({ actor: 'CITY', title, reason, result: next, failed: true });
+    return this.tools.actions.perform<T>(this.context, { ...this.target, onTrouble }, name, body);
   }
 
   /** Asks the caller for one thing. Waits for a late answer too, and returns `null` when there is none. */

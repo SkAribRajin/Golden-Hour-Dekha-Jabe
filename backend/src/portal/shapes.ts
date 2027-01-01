@@ -136,7 +136,7 @@ export interface CaseView extends CaseRow {
 }
 
 export interface NoticeView { id: number; text: string; writtenBy: string | null; at: string; removedAt: string | null; replaces: number | null }
-export interface DocumentView { id: string; issuer: string; title: string; issued: string; effective: string; state: 'IN_FORCE' | 'NOT_YET' | 'REPLACED' | 'WITHDRAWN'; note: string | null; body: string }
+export interface DocumentView { id: string; issuer: string; title: string; issued: string; effective: string; state: 'IN_FORCE' | 'NOT_YET' | 'REPLACED' | 'WITHDRAWN'; note: string | null }
 export interface QuestionView { id: string; run: string; at: string; bank: string; customer: string; text: string; request: string; reply: string | null; sources: string[]; status: string; costUsd: number }
 
 export interface BankRow { bank: string; status: BankStatus; officers: Officer[]; openCases: number; activeFreezes: number; connected: boolean }
